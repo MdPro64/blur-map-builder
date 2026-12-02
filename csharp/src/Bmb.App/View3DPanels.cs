@@ -15,20 +15,22 @@ public sealed partial class View3D
     public JObj? Placing;
     readonly HashSet<string> _outlOpen = new() { "grp:obj" };
     bool _outlSync;
-    readonly Color Pn = ColorTranslator.FromHtml("#20242b"), Fg = ColorTranslator.FromHtml("#d8dee6");
+    readonly Color Pn = ColorTranslator.FromHtml("#16243a"), Fg = ColorTranslator.FromHtml("#d8e4f0");
 
     void Info(string t, Color? c = null) { if (_info != null) { _info.Text = t; _info.ForeColor = c ?? ColorTranslator.FromHtml("#9aa8b8"); } }
-    void SelText(string t) => _selBar.Text = t;
-    void SelBar(bool on, string t) { if (_selFrame == null) return; _selFrame.Visible = on && Active && Sub != "anim"; _selBar.Text = t; }
-    void SoloButton(bool on) { _soloBtn.Text = on ? "◎ Show all (/)" : "◎ Solo (/)"; _soloBtn.BackColor = ColorTranslator.FromHtml(on ? "#c08a1a" : "#3a3428"); }
+    // the long help line of the selected object goes to the status bar (down); the tools float over the middle of the view
+    void SelText(string t) { _selBar.Text = t; _f?.Say(t); }
+    void SelBar(bool on, string t) { if (_selFrame == null) return; _selFrame.Visible = on && Active && Sub == "objects"; _selBar.Text = t; if (on && t != "") _f?.Say(t, ColorTranslator.FromHtml("#f0e080")); PlaceSel(); }
+    void PlaceSel() { if (_selFrame == null || G == null || !_selFrame.Visible) return; _selFrame.Left = G.Left + Math.Max(6, (G.Width - _selFrame.Width) / 2); _selFrame.Top = G.Top + 10; _selFrame.BringToFront(); }
+    void SoloButton(bool on) { _soloBtn.Text = on ? "◎ Show all (/)" : "◎ Solo (/)"; _soloBtn.BackColor = ColorTranslator.FromHtml(on ? "#ff7a1a" : "#1d2f4a"); }
     void GizmoButtons() { foreach (var (k, b) in _gizmoBtns) b.Checked = k == Gizmo; }
 
     public void MakePanels(Panel centre)
     {
-        Button B(string t, Action a) { var b = Theme.Btn(t, a, Pn); b.ForeColor = Fg; return b; }
+        Button B(string t, Action a) { var b = Theme.Btn(t, a, Theme.Glass); b.ForeColor = Fg; return b; }
         var top = new FlowLayoutPanel { Dock = DockStyle.Top, AutoSize = true, AutoSizeMode = AutoSizeMode.GrowAndShrink, BackColor = Pn, Padding = new Padding(2) };
-        top.Controls.Add(B("⬇ Top view", Top)); top.Controls.Add(B("⛶ Reset", Reset)); top.Controls.Add(B("▶ Drive", StartDrive)); top.Controls.Add(B("■ Stop", StopDrive));
-        var sun = Theme.Toggle("☀ Sun + shadows", ToggleShadows); sun.Checked = Shadows; top.Controls.Add(Look.Tip(sun, "A low sun with hard shadows on the ground: tilted road shows up lighter or darker"));
+        foreach (var (t, a, vi) in new (string, Action, string)[] { ("⬇ Top view", Top, "topview"), ("⛶ Reset", Reset, "fit"), ("▶ Drive", StartDrive, "play"), ("■ Stop", StopDrive, "stop") }) { var tb = B(t, a); tb.Name = vi; top.Controls.Add(tb); }
+        var sun = Theme.Toggle("☀ Sun + shadows", ToggleShadows); sun.Checked = Shadows; sun.Name = "light"; top.Controls.Add(Look.Tip(sun, "A low sun with hard shadows on the ground: tilted road shows up lighter or darker"));
         if (_f != null) { var hb = Theme.Icon("❔", _f.Help, "Short help for this tab (F1)"); hb.BackColor = Pn; top.Controls.Add(hb); }
         _info = new Label { AutoSize = true, ForeColor = ColorTranslator.FromHtml("#9aa8b8"), Margin = new Padding(8, 6, 4, 0), UseMnemonic = false };
         top.Controls.Add(_info);
@@ -39,27 +41,26 @@ public sealed partial class View3D
         foreach (var (val, txt) in new[] { ("vista", "Fly-in"), ("pack", "Grid shot") })
         {
             string v = val;
-            var r = Theme.Radio(txt, "#20242b", () => { CamShot = v; CamInfo(); });
+            var r = Theme.Radio(txt, "#16243a", () => { CamShot = v; CamInfo(); });
             r.Checked = v == "vista"; cb.Controls.Add(r);
         }
         cb.Controls.Add(B("＋ Add view", CamAdd)); cb.Controls.Add(B("－ Remove last", CamRemove)); cb.Controls.Add(B("▶ Play", CamPlay)); cb.Controls.Add(B("↺ Auto", CamAuto));
         _camLabel = new Label { AutoSize = true, ForeColor = ColorTranslator.FromHtml("#9aa8b8"), Margin = new Padding(16, 6, 8, 0) };
         cb.Controls.Add(_camLabel);
         _camBar = cb;
-        var sf = new FlowLayoutPanel { Dock = DockStyle.Top, AutoSize = true, AutoSizeMode = AutoSizeMode.GrowAndShrink, BackColor = ColorTranslator.FromHtml("#2a2f1a"), Padding = new Padding(2), Visible = false };
+        var sf = new FlowLayoutPanel { AutoSize = true, AutoSizeMode = AutoSizeMode.GrowAndShrink, WrapContents = false, BackColor = ColorTranslator.FromHtml("#0d1826"), Padding = new Padding(4), Visible = false };
         foreach (var (val, txt) in new[] { ("move", "✥ Move (G)"), ("rotate", "↻ Rotate (R)"), ("scale", "⤢ Scale (S)") })
         {
             string v = val;
-            var r = Theme.Radio(txt, "#3a4228", () => { Gizmo = v; G.Invalidate(); });
-            r.FlatAppearance.CheckedBackColor = ColorTranslator.FromHtml("#c08a1a"); r.Font = Theme.Bold; r.Checked = v == "move";
+            var r = Theme.Radio(txt, "#1d2f4a", () => { Gizmo = v; G.Invalidate(); });
+            r.FlatAppearance.CheckedBackColor = ColorTranslator.FromHtml("#ff7a1a"); r.Font = Theme.Bold; r.Checked = v == "move";
             _gizmoBtns[v] = r; sf.Controls.Add(r);
         }
-        var d = ColorTranslator.FromHtml("#3a3428");
+        var d = ColorTranslator.FromHtml("#1d2f4a");
         _soloBtn = Theme.Btn("◎ Solo (/)", ToggleSolo, d); sf.Controls.Add(_soloBtn);
         sf.Controls.Add(Theme.Btn("✖ Hide (X)", Hide, d)); sf.Controls.Add(Theme.Btn("↺ Reset object", ResetObject, d));
         _selBar = new Label { AutoSize = true, ForeColor = ColorTranslator.FromHtml("#f0e080"), Margin = new Padding(6, 6, 4, 0), UseMnemonic = false };
-        sf.Controls.Add(_selBar);
-        _selFrame = sf;
+        _selFrame = sf; Look.RoundOff(sf, 10); sf.SizeChanged += (_, _) => PlaceSel();
         _lib = BuildLibrary(); _outl = BuildOutliner();
         _libSash = _f.PanelSash(DockStyle.Left, "library", _lib, 300); _outlSash = _f.PanelSash(DockStyle.Right, "objects", _outl, 270);
         _panel = new Panel { BackColor = Pn, Visible = false, AutoSize = true, AutoSizeMode = AutoSizeMode.GrowAndShrink };
@@ -69,27 +70,53 @@ public sealed partial class View3D
         centre.Controls.Add(_selFrame); centre.Controls.Add(_camBar); centre.Controls.Add(_topBar);
         centre.Controls.Add(_panel);
         foreach (var c in new Control[] { _topBar, _camBar, _selFrame, _lib, _libSash, _outl, _outlSash }) c.Visible = false;
-        centre.Resize += (_, _) => PlacePanel();
+        centre.Resize += (_, _) => { PlacePanel(); PlaceSel(); };
+    }
+
+    // ---- test v1 / v2: the top bar of the 3D views as plain icons (the name shows when the mouse rests on one)
+    bool _iconBar;
+    readonly Dictionary<Control, (string Text, string Tip)> _barOrig = new();
+    public void IconBar(bool on) { _iconBar = on; ApplyIconBar(); }
+    void ApplyIconBar()
+    {
+        if (_topBar == null) return;
+        foreach (Control c in _topBar.Controls)
+        {
+            if (c is not ButtonBase b || (!_barOrig.ContainsKey(b) && c.Text is "?" or "")) continue;
+            if (!_barOrig.TryGetValue(b, out var o))
+            {
+                int sp = b.Text.IndexOf(' ');
+                o = (b.Text, sp > 0 ? b.Text[(sp + 1)..] : b.Text);
+                if (b.Name == "light") o = (b.Text, Lang.T("Sun + shadows: a low sun with hard shadows on the ground: tilted road shows up lighter or darker"));
+                _barOrig[b] = o;
+            }
+            string vi = b.Name;
+            void SetVi(string? k) { if (b is RoundButton rb) rb.VIcon = k; else if (b is RoundToggle rt) rt.VIcon = k; }
+            if (_iconBar) { int sp = o.Text.IndexOf(' '); b.Text = vi != "" ? "" : sp > 0 ? o.Text[..sp] : o.Text; if (vi != "") SetVi(vi); Look.Tip(b, o.Tip); b.MinimumSize = new Size(32, 28); b.Padding = new Padding(1, 0, 1, 0); }
+            else { b.Text = o.Text; SetVi(null); b.Padding = new Padding(5, 1, 5, 1); }
+        }
+        if (_info != null) _info.Visible = !(_iconBar && SceneMode == "land");
     }
 
     bool _narrow, _three;
     /// a narrow window has no room for the object list
-    public void Narrow(bool on) { _narrow = on; if (_outl != null) { bool anim = Sub == "anim"; _outl.Visible = _three && (anim || !on); _outlSash.Visible = _three && !on && !anim; } }
+    public void Narrow(bool on) { _narrow = on; if (_outl != null) { bool anim = Sub == "anim", objs = Sub == "objects"; _outl.Visible = _three && (anim || (objs && (!on || _docked))); _outlSash.Visible = _three && !on && objs && !_docked; } }
 
     void ShowPanels(bool on, string mode)
     {
         bool three = on && mode == "3d";
         _three = three;
-        bool anim = three && Sub == "anim";
+        bool anim = three && Sub == "anim", emit = three && (Sub == "sound" || Sub == "fx"), objs = three && Sub == "objects";
         _topBar.Visible = on; _camBar.Visible = anim;
         _subRow.Visible = on && mode == "3d";
-        AnimColumn(anim);
-        _lib.Visible = three && !anim; _libSash.Visible = three && !anim; _outl.Visible = three && (anim || !_narrow); _outlSash.Visible = three && !_narrow && !anim;
+        AnimColumn(anim, emit);
+        _lib.Visible = objs; _libSash.Visible = objs && !_docked; _outl.Visible = three && (anim || (objs && (!_narrow || _docked))); _outlSash.Visible = objs && !_narrow && !_docked;
         _animDock.Visible = anim; _animSash.Visible = anim;
         if (!on) { _selFrame.Visible = false; _panel.Visible = false; if (Sc != null) ScatterClose(); StopPlacing(); }
         if (!three) StopPlacing();
         _animSash.SendToBack(); _animDock.SendToBack(); _animColSash.SendToBack(); _animCol.SendToBack();
-        _selFrame.SendToBack(); _camBar.SendToBack(); _topBar.SendToBack();
+        _camBar.SendToBack(); _topBar.SendToBack();
+        ApplyIconBar();
     }
 
     public void CamInfo(string extra = "")
@@ -111,9 +138,13 @@ public sealed partial class View3D
         if (_panel == null) return;
         foreach (Control c in _panel.Controls.Cast<Control>().ToList()) c.Dispose();
         _panel.Controls.Clear(); _entries.Clear();
-        if (p == null || SceneMode != "3d" || AnimTab) { _panel.Visible = false; return; }
+        if (p == null || SceneMode != "3d" || Sub != "objects") { _panel.Visible = false; return; }
         var t = new TableLayoutPanel { AutoSize = true, ColumnCount = 4, BackColor = Pn, Padding = new Padding(4) };
-        t.Controls.Add(new Label { Text = p.Label, AutoSize = true, MaximumSize = new Size(320, 0), ForeColor = ColorTranslator.FromHtml("#f0e080"), Font = Theme.Bold, UseMnemonic = false }, 0, 0); t.SetColumnSpan(t.GetControlFromPosition(0, 0)!, 4);
+        string head = p.Label.Split("  (")[0].Split(" - ")[0], rest = p.Label.Length > head.Length ? p.Label[head.Length..].Trim(' ', '-', '(', ')') : "";
+        var titleBox = new FlowLayoutPanel { AutoSize = true, FlowDirection = FlowDirection.TopDown, WrapContents = false, BackColor = Color.Transparent, Margin = new Padding(0) };
+        titleBox.Controls.Add(new Label { Text = head, AutoSize = true, MaximumSize = new Size(320, 0), ForeColor = ColorTranslator.FromHtml("#f0e080"), Font = new Font("Segoe UI Semibold", 11f), UseMnemonic = false, Margin = new Padding(0, 0, 0, 0) });
+        if (rest != "") titleBox.Controls.Add(new Label { Text = rest, AutoSize = true, MaximumSize = new Size(320, 0), ForeColor = ColorTranslator.FromHtml("#8a97a6"), Font = new Font("Segoe UI", 8f), UseMnemonic = false, Margin = new Padding(0, 0, 0, 2) });
+        t.Controls.Add(titleBox, 0, 0); t.SetColumnSpan(titleBox, 4);
         foreach (var (i, (s, c)) in new[] { (1, ("X", "#ff5a5a")), (2, ("Y", "#6ad04a")), (3, ("Z", "#5a8cff")) }) t.Controls.Add(new Label { Text = s, AutoSize = true, ForeColor = ColorTranslator.FromHtml(c), Font = Theme.Bold }, i, 1);
         double g = Ground;
         var rows = new List<(string Title, string Name, double[] Vals)> { ("Location (m)", "loc", new[] { p.Pos[0], p.Pos[2], p.Pos[1] - g }) };
@@ -132,7 +163,7 @@ public sealed partial class View3D
             for (int j = 0; j < vals.Length; j++)
             {
                 string txt = vals[j].ToString(name == "scale" ? "0.000" : "0.0", System.Globalization.CultureInfo.InvariantCulture);
-                var e = new TextBox { Width = 66, Text = txt, BackColor = ColorTranslator.FromHtml("#1a1e24"), ForeColor = Fg, BorderStyle = BorderStyle.FixedSingle, TextAlign = HorizontalAlignment.Right };
+                var e = new TextBox { Width = 66, Text = txt, BackColor = ColorTranslator.FromHtml("#0d1826"), ForeColor = Fg, BorderStyle = BorderStyle.FixedSingle, TextAlign = HorizontalAlignment.Right };
                 e.Enabled = p.Editable && !(name == "scale" && !p.Scalable) && !(p.Pickup >= 0 && j == 2);
                 e.KeyDown += (_, ev) =>
                 {
@@ -210,7 +241,7 @@ public sealed partial class View3D
         t.Controls.Add(cv, 1, r); t.SetColumnSpan(cv, 3); r++;
         t.Controls.Add(L("Flat top (m)"), 0, r);
         double lip = set.ContainsKey("lip") ? set.Num("lip") : e.Num("lip");
-        var lb = new TextBox { Width = 66, Text = lip.ToString("0.0", System.Globalization.CultureInfo.InvariantCulture), BackColor = ColorTranslator.FromHtml("#1a1e24"), ForeColor = Fg, BorderStyle = BorderStyle.FixedSingle, TextAlign = HorizontalAlignment.Right };
+        var lb = new TextBox { Width = 66, Text = lip.ToString("0.0", System.Globalization.CultureInfo.InvariantCulture), BackColor = ColorTranslator.FromHtml("#0d1826"), ForeColor = Fg, BorderStyle = BorderStyle.FixedSingle, TextAlign = HorizontalAlignment.Right };
         lb.KeyDown += (_, ev) =>
         {
             if (ev.KeyCode != Keys.Enter) return;
@@ -294,21 +325,22 @@ public sealed partial class View3D
     }
 
     // ---- the object library
+    Label _libTitle = null!;
     Panel BuildLibrary()
     {
-        var bg = Pn;
+        var bg = Theme.Panel;
         var f = new Panel { Dock = DockStyle.Left, Width = 300, BackColor = bg };
-        var head = new FlowLayoutPanel { Dock = DockStyle.Top, AutoSize = true, AutoSizeMode = AutoSizeMode.GrowAndShrink, FlowDirection = FlowDirection.TopDown, WrapContents = false, BackColor = bg, Padding = new Padding(6) };
-        head.Controls.Add(new Label { Text = "OBJECT LIBRARY", AutoSize = true, ForeColor = ColorTranslator.FromHtml("#8fb6e0"), Font = Theme.Bold });
+        var head = new FlowLayoutPanel { Dock = DockStyle.Top, AutoSize = true, AutoSizeMode = AutoSizeMode.GrowAndShrink, FlowDirection = FlowDirection.TopDown, WrapContents = false, BackColor = bg, Padding = new Padding(8, 8, 6, 6) };
+        _libTitle = new Label { Text = "OBJECT LIBRARY", AutoSize = true, ForeColor = Theme.Head, Font = Theme.Bold, Margin = new Padding(0, 0, 0, 4) }; head.Controls.Add(_libTitle);
         var wide = new List<Control>(); var texts = new List<Label>();
         void Wide(Button b) { b.AutoSize = false; b.Width = 270; b.Height = 28; head.Controls.Add(b); wide.Add(b); }
         Wide(Theme.Btn("⬆ Import 3D model (.glb)...", ImportModel, Theme.Blue));
-        Wide(Theme.Colored("〰 Path scatter (objects along a path)...", "#7a3a8a", ScatterOpen));
-        _wallBtn = Theme.Colored("▮ Draw a wall (solid, not seen in game)", "#8a4a1a", WallDrawToggle); Wide(_wallBtn);
+        Wide(Theme.Btn("〰 Path scatter (objects along a path)...", ScatterOpen));
+        _wallBtn = Theme.Btn("▮ Draw a wall (solid, not seen in game)", WallDrawToggle); Wide(_wallBtn);
         Look.Tip(_wallBtn, "Click points on the ground (or on your own models) for a solid wall; Enter / right click = done, Backspace = take a point away, Esc = cancel");
         var lastWall = Theme.Btn("↶ Remove the last wall", WallRemoveLast); Wide(lastWall);
         head.Controls.Add(new Label { Text = "Search:", AutoSize = true, ForeColor = Fg });
-        _libSearch = new TextBox { Width = 270, BackColor = ColorTranslator.FromHtml("#1a1e24"), ForeColor = Fg, BorderStyle = BorderStyle.FixedSingle };
+        _libSearch = new TextBox { Width = 270, BackColor = Theme.Field, ForeColor = Fg, BorderStyle = BorderStyle.FixedSingle };
         _libSearch.TextChanged += (_, _) => FillLibrary();
         head.Controls.Add(_libSearch); wide.Add(_libSearch);
         var low = new FlowLayoutPanel { Dock = DockStyle.Bottom, AutoSize = true, AutoSizeMode = AutoSizeMode.GrowAndShrink, FlowDirection = FlowDirection.TopDown, WrapContents = false, BackColor = bg, Padding = new Padding(6) };
@@ -317,11 +349,11 @@ public sealed partial class View3D
         low.Controls.Add(_libInfo); texts.Add(_libInfo);
         _bakeBtn = Theme.Btn("⬚ Bake 3D pictures", Bake, Theme.Blue); _bakeBtn.AutoSize = false; _bakeBtn.Width = 270; _bakeBtn.Height = 28; low.Controls.Add(_bakeBtn); wide.Add(_bakeBtn);
         Look.Tip(_bakeBtn, "Makes a picture of every object (once). Then hover an object in the list to see it.");
-        var real = Theme.Toggle("◆  REAL SHAPES in the 3D view", ToggleReal); real.Checked = RealShapes; real.AutoSize = false; real.Width = 270; real.Height = 30; real.BackColor = ColorTranslator.FromHtml("#14a38b"); real.Font = Theme.Bold; real.TextAlign = ContentAlignment.MiddleCenter;
+        var real = Theme.Toggle("◆  REAL SHAPES in the 3D view", ToggleReal); real.Checked = RealShapes; real.AutoSize = false; real.Width = 270; real.Height = 30; real.Font = Theme.Bold; real.TextAlign = ContentAlignment.MiddleCenter;
         low.Controls.Add(real); wide.Add(real);
         f.Resize += (_, _) => { int w = Math.Max(60, f.ClientSize.Width - 14); foreach (var c in wide) c.Width = w - 4; foreach (var l in texts) l.MaximumSize = new Size(w, 0); };
         Look.Tip(real, "On: placed game objects show as their own models. Off: boxes.");
-        _libTree = new TreeView { Dock = DockStyle.Fill, BackColor = ColorTranslator.FromHtml("#08111f"), ForeColor = Fg, BorderStyle = BorderStyle.None, HideSelection = false, ShowLines = false, ShowRootLines = true, ItemHeight = 20, FullRowSelect = true };
+        _libTree = new TreeView { Dock = DockStyle.Fill, BackColor = Theme.Bg, ForeColor = Fg, BorderStyle = BorderStyle.None, HideSelection = false, ShowLines = false, ShowRootLines = true, ItemHeight = 20, FullRowSelect = true };
         Look.DarkScroll(_libTree);
         _libTree.AfterSelect += (_, e) => LibSelect(e.Node);
         _libTree.MouseMove += LibHover;
@@ -519,25 +551,29 @@ public sealed partial class View3D
 
     Panel BuildOutliner()
     {
-        var bg = Pn;
+        var bg = Theme.Panel;
         var f = new Panel { Dock = DockStyle.Right, Width = 270, BackColor = bg };
-        var head = new FlowLayoutPanel { Dock = DockStyle.Top, AutoSize = true, AutoSizeMode = AutoSizeMode.GrowAndShrink, FlowDirection = FlowDirection.TopDown, WrapContents = false, BackColor = bg, Padding = new Padding(6) };
-        _outlTitle = new Label { Text = "OBJECTS IN THIS MAP", AutoSize = true, ForeColor = ColorTranslator.FromHtml("#8fb6e0"), Font = Theme.Bold };
+        var head = new FlowLayoutPanel { Dock = DockStyle.Top, AutoSize = true, AutoSizeMode = AutoSizeMode.GrowAndShrink, FlowDirection = FlowDirection.TopDown, WrapContents = false, BackColor = bg, Padding = new Padding(8, 8, 6, 6) };
+        _outlTitle = new Label { Text = "OBJECTS IN THIS MAP", AutoSize = true, ForeColor = Theme.Head, Font = Theme.Bold, Margin = new Padding(0, 0, 0, 4) };
         head.Controls.Add(_outlTitle);
         head.Controls.Add(new Label { Text = "Search:", AutoSize = true, ForeColor = Fg });
-        _outlSearch = new TextBox { Width = 240, BackColor = ColorTranslator.FromHtml("#1a1e24"), ForeColor = Fg, BorderStyle = BorderStyle.FixedSingle };
+        _outlSearch = new TextBox { Width = 240, BackColor = Theme.Field, ForeColor = Fg, BorderStyle = BorderStyle.FixedSingle };
         _outlSearch.TextChanged += (_, _) => FillOutliner();
         head.Controls.Add(_outlSearch);
         var foot = new Label { Dock = DockStyle.Bottom, Height = 62, Text = "Eye = hide in this view only (not in the game)   Target = solo\nClick = select   Shift / Ctrl+click = more   Double-click = go to it\nDelete = delete   Ctrl+G = group   Ctrl+Shift+G = ungroup", ForeColor = ColorTranslator.FromHtml("#6f7c8a"), Font = new Font("Segoe UI", 7.5f), Padding = new Padding(4, 0, 0, 0) };
-        _outlTree = new IconTree { Dock = DockStyle.Fill, BackColor = ColorTranslator.FromHtml("#08111f"), ForeColor = Fg, BorderStyle = BorderStyle.None, HideSelection = false, ShowLines = false, ItemHeight = 22, FullRowSelect = true, DrawMode = TreeViewDrawMode.OwnerDrawText };
+        void FitFoot() { int h = TextRenderer.MeasureText(foot.Text, foot.Font, new Size(Math.Max(60, foot.Width - 4), 0), TextFormatFlags.WordBreak).Height + 6; if (foot.Width > 60 && foot.Height != h) foot.Height = h; }
+        foot.SizeChanged += (_, _) => FitFoot(); foot.TextChanged += (_, _) => FitFoot();
+        _outlTree = new IconTree { Dock = DockStyle.Fill, BackColor = Theme.Bg, ForeColor = Fg, BorderStyle = BorderStyle.None, HideSelection = false, ShowLines = false, ItemHeight = 22, FullRowSelect = true, DrawMode = TreeViewDrawMode.OwnerDrawText };
         _outlTree.DrawNode += OutlDraw;
         _outlTree.MouseMove += OutlTip;
         Look.DarkScroll(_outlTree);
         _outlTree.NodeMouseClick += OutlClick;
         _outlTree.NodeMouseDoubleClick += (_, e) => { if (e.Button == MouseButtons.Left && OutlZone(e.X) == null) OutlinerGo(); };
         _outlTree.KeyDown += (_, e) => { if (e.KeyCode == Keys.Delete) { e.Handled = true; DeleteSelection(); } };
-        f.Controls.Add(_outlTree); f.Controls.Add(foot); f.Controls.Add(head);
+        _budget = new BudgetChart(); _budget.Set(Bud);
+        f.Controls.Add(_outlTree); f.Controls.Add(_budget); f.Controls.Add(foot); f.Controls.Add(head);
         _outlTree.BringToFront();
+        f.Resize += (_, _) => _outlSearch.Width = Math.Max(60, f.ClientSize.Width - 24);
         return f;
     }
 
@@ -620,7 +656,7 @@ public sealed partial class View3D
         g.SmoothingMode = System.Drawing.Drawing2D.SmoothingMode.AntiAlias;
         // the eye
         int ex = W - EyeW + 4, ey = y + h / 2;
-        var col = off ? ColorTranslator.FromHtml("#56606c") : some ? ColorTranslator.FromHtml("#c08a1a") : ColorTranslator.FromHtml("#b8c6d6");
+        var col = off ? ColorTranslator.FromHtml("#56606c") : some ? ColorTranslator.FromHtml("#ff7a1a") : ColorTranslator.FromHtml("#b8c6d6");
         using (var pen = new Pen(col, 1.5f))
         using (var path = new System.Drawing.Drawing2D.GraphicsPath())
         using (var dot = new SolidBrush(col))
@@ -932,7 +968,7 @@ public sealed partial class View3D
         void Field(FlowLayoutPanel r, string label, string key, string def, int w = 44)
         {
             r.Controls.Add(new Label { Text = label, AutoSize = true, ForeColor = Fg, Margin = new Padding(0, 5, 2, 0) });
-            var t = new TextBox { Text = def, Width = w, BackColor = ColorTranslator.FromHtml("#1a1e24"), ForeColor = Fg, BorderStyle = BorderStyle.FixedSingle, TextAlign = HorizontalAlignment.Right };
+            var t = new TextBox { Text = def, Width = w, BackColor = ColorTranslator.FromHtml("#0d1826"), ForeColor = Fg, BorderStyle = BorderStyle.FixedSingle, TextAlign = HorizontalAlignment.Right };
             t.TextChanged += (_, _) => ScatterUpdate();
             sc.F[key] = t; r.Controls.Add(t);
         }
@@ -981,7 +1017,7 @@ public sealed partial class View3D
     {
         var sc = Sc!;
         sc.Drawing = on ?? !sc.Drawing;
-        sc.DrawB.Text = sc.Drawing ? "✔ Done drawing" : "✎ Draw path"; sc.DrawB.BackColor = sc.Drawing ? ColorTranslator.FromHtml("#c08a1a") : Theme.Blue;
+        sc.DrawB.Text = sc.Drawing ? "✔ Done drawing" : "✎ Draw path"; sc.DrawB.BackColor = sc.Drawing ? ColorTranslator.FromHtml("#ff7a1a") : Theme.Blue;
         G.Cursor = sc.Drawing ? Cursors.Cross : Cursors.Default;
         ScatterUpdate();
     }

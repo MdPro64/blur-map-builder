@@ -12,7 +12,8 @@ public sealed class TweaksPanel : Panel
     readonly MainForm _f;
     readonly Dictionary<string, PictureBox> _pics = new();
     readonly Dictionary<string, Label> _picNote = new();
-    CheckBox _moreAi = null!, _harder = null!, _iconsNormal = null!, _aiMods = null!, _sharp = null!, _skipIntro = null!;
+    CheckBox _moreAi = null!, _harder = null!, _iconsNormal = null!, _aiMods = null!, _sharp = null!, _skipIntro = null!, _photoFree = null!;
+    readonly System.Windows.Forms.Timer _photoTimer = new() { Interval = 2500 };
 
     public TweaksPanel(MainForm f)
     {
@@ -60,6 +61,25 @@ public sealed class TweaksPanel : Panel
         });
         col.Controls.Add(_skipIntro);
         col.Controls.Add(Hint("Renames the game's two start-up movies (UI\\movies\\atvi.bik and BizarreSplash.bik) to *.bmb_off; the game skips a movie it cannot open. Off puts them back. Normal Blur is affected too, so turn it off before playing normally if you want the movies. Close Blur before changing it."));
+
+        // photo mode: a free camera
+        col.Controls.Add(Head("📷  Photo mode"));
+        col.Controls.Add(Where("NORMAL BLUR (Blur.exe) ONLY FOR NOW  (while this window is open)", Theme.Orange));
+        _photoFree = Theme.Check("Free camera in Photo Mode: fly anywhere, any height, through walls", false, v =>
+        {
+            if (_loading) return;
+            var t = GameTweaks.Load(); t["photo_free"] = v; GameTweaks.Save(t);
+            _photoTimer.Enabled = v;
+            _f.Say(v ? "Free photo camera: on - start Blur (this window stays open), then pause > Photo mode" : "Free photo camera: off (the game keeps it until its next start)", Theme.Good);
+        });
+        col.Controls.Add(_photoFree);
+        col.Controls.Add(Hint("In the game: pause > Photo mode, then fly with the usual keys. While the Map Builder is open it lifts the photo camera's limits in the running game (range, height, walls, speed). Nothing is changed in the game's files: at the next game start the limits are back until this window lifts them again. Blur REBORN has other addresses, so nothing happens there yet. Meant for screenshots and videos in single player: in a race with other people it would show you the road ahead."));
+        _photoTimer.Tick += (_, _) =>
+        {
+            try { if (PhotoCam.Poll(Paths.Game) is { } say) _f.Say(say, Theme.Good); }
+            catch (Exception) { }
+        };
+        try { _photoTimer.Enabled = GameTweaks.PhotoFree(GameTweaks.Load()); } catch (Exception) { }
 
         // power-up icons (on hold: made but not shown)
         Control box = PowerupIcons.OnHold ? new Panel() : col;
@@ -118,6 +138,7 @@ public sealed class TweaksPanel : Panel
         _moreAi.Checked = t.Truthy("more_ai"); _harder.Checked = t.Truthy("harder_ai"); _iconsNormal.Checked = t.Truthy("icons_normal"); _aiMods.Checked = t.Truthy("ai_mods");
         _sharp.Checked = GameTweaks.SharpFar(t);
         _skipIntro.Checked = GameTweaks.SkipIntro(t);
+        _photoFree.Checked = GameTweaks.PhotoFree(t);
         _loading = false;
         foreach (var (key, _) in PowerupIcons.Kinds) ShowIcon(key);
     }

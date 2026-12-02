@@ -273,11 +273,11 @@ public static class Build
                 amax = KslfWrite.CloneObjectAny(amax, obj[SrcDynDef], null, du, DefPatch(new Kslf(amax).RowOf(Convert.ToUInt32(gm, 16))));
             }
         }
-        foreach (var e in ModelImport.Used(wld))
+        foreach (var (e, slot) in ModelImport.SlotsToBuild(wld))
             for (int k = 0; k < e.Int("pieces"); k++)
             {
-                var (mu, du) = ModelImport.Uids((int)e.Int("slot"), k);
-                amax = ModelAndDef(amax, obj, mu, du, ModelImport.ModelFile((int)e.Int("slot"), k));
+                var (mu, du) = ModelImport.Uids(slot, k);
+                amax = ModelAndDef(amax, obj, mu, du, ModelImport.ModelFile(slot, k));
             }
         for (int li = 0; li < locs.Count; li++)
         {
@@ -754,6 +754,8 @@ public static class Build
             files.AddRange(CarBuild.IconFiles(wld, src, log));
             files.AddRange(CarBuild.SoundFiles(wld, src, log));
         }
+        aliases.AddRange(EmitterSound.Aliases());
+        files.AddRange(EmitterSound.Files(src, files, log));
         var (skyFiles, skyAliases) = Lighting.SkyFiles(wld, Paths.Tracks, n => src.Read(n)!, log);
         files.AddRange(skyFiles); aliases.AddRange(skyAliases);
         Pak.AddAliases(Paths.RootOriginal, tmp, aliases);
@@ -857,7 +859,7 @@ public static class Build
                 specs.Add(new MapSpec
                 {
                     StartLine = info.StartLine, FinishLine = info.FinishLine, StartAngle = info.StartAngle, Width = road.Width, Tiles = Layout.TileSpots(road, info, m), TileDefUid = Fe.TileDefUid,
-                    Lamps = Layout.LampSpots(road, info, m), Audio = Layout.AudioSpots(road, info), PickupSpots = pickups, ListUids = m.Arr("list_uids")?.Select(Json.L).ToList(),
+                    Lamps = Layout.LampSpots(road, info, m), Audio = Layout.AudioSpots(road, info), PickupSpots = pickups, ListUids = m.Arr("list_uids")?.Select(Json.L).ToList(), Emitters = m,
                 });
                 var (p2, dk) = Layout.CollisionPieces(road, info, m);
                 pieces.AddRange(p2); decks.AddRange(dk);
@@ -923,6 +925,7 @@ public static class Build
         opt.Built = Share.Copy(raw);
         var wld = World.AssignIds(raw);
         ModelImport.Prepare(wld);
+        EmitterSound.Prepare(wld, log);
         string U = Paths.Unpacked;
         byte[] R(params string[] p) => File.ReadAllBytes(Path.Combine(new[] { U }.Concat(p).ToArray()));
         var f = new Dictionary<string, byte[]>
@@ -955,6 +958,7 @@ public static class Build
         }
         f["gamedata/xt/loc/cityandroutenames.loc"] = Loc.Write(f["gamedata/xt/loc/cityandroutenames.loc"], names, null);
         if (!opt.NoCars) CarBuild.AddCars(f, wld, log);
+        EmitterSound.AddTables(f, log);
         GameTweaks.Apply(f, log);
         f["gamedata/xt/ui.bin"] = AddMapShapes(R("xt", "ui.bin"), locs.Select(lc => lc.Str("city_name")!.ToLowerInvariant()));
         f["gamedata/xt/loc/common.loc"] = Loc.Write(R("xt", "loc", "common.loc"), null, null);

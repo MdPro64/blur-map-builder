@@ -73,7 +73,9 @@ public sealed partial class MainForm
         return p;
     }
 
-    void LandRefresh()
+    void LandRefresh() { LandRefreshCore(); V1LandSync(); }
+
+    void LandRefreshCore()
     {
         _landGround.SelectedIndex = Math.Max(0, Array.IndexOf(Terrain.Grounds, Terrain.Ground(D.Map)));
         if (_landAuto != null) _landAuto.Checked = Terrain.AutoTex(D.Map);

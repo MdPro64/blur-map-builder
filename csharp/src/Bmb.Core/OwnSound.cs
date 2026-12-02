@@ -177,7 +177,7 @@ public static class OwnSound
         return o;
     }
 
-    static float Rms(float[] s) { double q = 0; foreach (var v in s) q += v * v; return (float)Math.Sqrt(q / Math.Max(1, s.Length)); }
+    internal static float Rms(float[] s) { double q = 0; foreach (var v in s) q += v * v; return (float)Math.Sqrt(q / Math.Max(1, s.Length)); }
 
     // ---- the game's 4-bit ADPCM (VAG style) ---------------------------------------------------------------------------
 
@@ -317,7 +317,7 @@ public static class OwnSound
 
     static string B36(int i) => i < 10 ? ((char)('0' + i)).ToString() : ((char)('a' + i - 10)).ToString();
     /// "Dodge_V10" -> "zb3ge_V10" for custom car 3 (same length, unique per car)
-    public static string Rename(string s, int car) => s.Length >= 4 ? "zb" + B36(car % 36) + s[3..] : throw new InvalidDataException("name too short: " + s);
+    public static string Rename(string s, int car, string pre = "zb") => s.Length >= 4 ? pre + B36(car % 36) + s[3..] : throw new InvalidDataException("name too short: " + s);
 
     public sealed class Plan
     {
@@ -326,6 +326,7 @@ public static class OwnSound
         public string Target = "engine";      // "engine" = the car's engine sound entry, "wheel" = its tyre sound entry
         public readonly List<(uint OldObj, uint NewObj, string OldFile, string NewFile)> Dats = new();
         public uint NewDef, NewProxy, OldProxy;
+        public string Prefix = "zb";    // the copies' names start with it ("zb" = a car's sound, "zq" = a placed sound)
         public bool Ai;     // the AI version of the engine sound (the car's aiVehicleAudioEntity)
     }
 
@@ -515,7 +516,7 @@ public static class OwnSound
             for (int i = 0; i < k.Objects.Count && di < 0; i++)
                 if (k.Objects[i].Blocks[0].Name == "AudioEntityDef" && k.Top(k.Objects[i]).TryGetValue("name", out var n) && n as string == p.Engine) di = i;
             int t = k.Objects[di].Blocks[0].Type, nameOff = k.AllFields(t).First(f => f.Name == "name").Offset;
-            string newName = Rename(p.Engine, p.Car);
+            string newName = Rename(p.Engine, p.Car, p.Prefix);
             en = KslfWrite.CloneObjectAny(en, di, null, p.NewDef, (data, pool, blocks) => { data.Put(blocks[0] + nameOff, (uint)pool.Len); pool.AddSz(newName); });
             en = Remap(en, p.NewDef, p.Dats.ToDictionary(q => q.OldObj, q => q.NewObj));
         }

@@ -1,7 +1,7 @@
 /* aniso_fix.dll - Blur (retail 32-bit Blur.exe, Amax): turn on anisotropic texture filtering.
  *
  * Why: retail Blur PC never sets D3DSAMP_MAXANISOTROPY and never uses the anisotropic filter, so road and wall
- * textures go blurry at low angles (fact from BlurRebuilt's notes; our own code).
+ * textures go blurry at low angles (our own code).
  *
  * How: the game's display object is [0x1143798]; its Direct3D 9 device is [[0x1143798] + 0xC60] (checked by the
  * code at 0x4A7864, which must hold exactly the expected bytes - any other exe = nothing is changed). A small thread

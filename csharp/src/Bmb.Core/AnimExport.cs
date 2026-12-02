@@ -22,9 +22,11 @@ public static class AnimExport
         ("usa_ny_dumbo", new[] { "SplineMovementComponent" }),
         ("usa_la_downtown", new[] { "MovementSplineMessage", "MessageScript", "MessageScriptMessageItem", "MessageScriptDelayItem", "DelayedSendMessage", "SendMessage", "ParamActorLevelActor", "ParamFloatVal", "ParamBoolVal", "ActivateMessage", "TriggerRegion" }),
         ("usa_la_river", new[] { "SpinnerMovementComponent", "MovementSpinUpYAxis" }),
+        ("usa_amboy", new[] { "AttacherMovementComponent" }),
     };
 
     public static bool Any(IEnumerable<TileSpot> tiles) => tiles.Any(t => t.Anim != null);
+    public static bool Any(IEnumerable<TileSpot> tiles, JObj? map) => Any(tiles) || Emitters.Any(map);
     /// what the last build did (Build logs and clears it)
     public static readonly List<string> Notes = new();
 
@@ -112,12 +114,12 @@ public static class AnimExport
 
     /// the game's path mover leads with the object's back (game test 2026-11-19: a van drove backwards), the editor shows the
     /// front leading: half a turn more than the editor's turn (degrees)
-    public static double GameAngle(double editorDeg) { double v = (editorDeg + 180) % 360; return v > 180 ? v - 360 : v <= -180 ? v + 360 : v; }
+    public static double GameAngle(double editorDeg, bool import = false) { double v = (editorDeg + (import ? 0 : 180)) % 360; return v > 180 ? v - 360 : v <= -180 ? v + 360 : v; }
 
     static List<double[]> Pts(JObj a, string key) => (a.Arr(key) ?? new()).Select(p => ((List<object?>)p!).Select(v => Convert.ToDouble(v)).ToArray()).ToList();
 
     /// the tiles list object `obj` of `pack` with the animations of `tiles` (the k-th DynamicObjActor = tiles[k])
-    public static byte[] Apply(byte[] pack, int obj, IList<TileSpot> tiles, uint salt, Action<string>? log = null)
+    public static byte[] Apply(byte[] pack, int obj, IList<TileSpot> tiles, uint salt, Action<string>? log = null, JObj? map = null)
     {
         var K = new Kslf(pack);
         var top = KslfBuild.ReadTree(K, obj, out var byBlock);
@@ -126,6 +128,7 @@ public static class AnimExport
         var actorsList = (List<object?>)top["LevelActors"]!;
         var ids = new Ids(salt);
         int count = blk < 0 ? 0 : o.Blocks[blk].Count;
+        var parents = new Dictionary<string, Dictionary<string, object?>>();     // object key -> the actor that moves (sounds / effects attach to it)
         for (int k = 0; k < Math.Min(count, tiles.Count); k++)
         {
             var an = tiles[k].Anim;
@@ -149,33 +152,75 @@ public static class AnimExport
             else if (mode == "keys")
             {
                 var keys = AnimEval.ExportKeys(an);
+                var rkeys = AnimEval.RKeys(an);
+                if (keys.Count < 2 && rkeys.Count > 0)
+                {
+                    // turn keys only (no moving): the object "moves" 5 cm along the way it faces, so the turn is played
+                    double x0 = keys.Count == 1 ? keys[0].Num("x") : Convert.ToDouble(wm["vx"]), y0 = keys.Count == 1 ? keys[0].Num("y") : Convert.ToDouble(wm["vy"]), z0 = keys.Count == 1 ? keys[0].Num("z") : Convert.ToDouble(wm["vz"]);
+                    double tt0 = keys.Count == 1 ? keys[0].Num("t") : 0, tt1 = Math.Max(rkeys[^1].Num("t"), tt0 + 0.1), ft = tiles[k].Turn;
+                    keys = new List<JObj>
+                    {
+                        new() { ["t"] = tt0, ["x"] = x0, ["y"] = y0, ["z"] = z0 },
+                        new() { ["t"] = tt1, ["x"] = x0 + 0.05 * Math.Sin(ft), ["y"] = y0, ["z"] = z0 + 0.05 * Math.Cos(ft) },
+                    };
+                }
                 if (keys.Count < 2) continue;
+                bool imp = ModelImport.IsImportUid(tiles[k].Uid);
+                double GA(double deg) => GameAngle(deg, imp);
                 var pts = keys.Select(q => new[] { q.Num("x"), q.Num("y"), q.Num("z") }).ToList();
-                var seq = new List<object?>(); Dictionary<string, object?>? first = null; double firstSpeed = 0;
+                var seq = new List<object?>(); Dictionary<string, object?>? first = null; double firstSpeed = 0, firstAngle = 0;
                 for (int i = 0; i + 1 < keys.Count; i++)
                 {
+                    double t0 = keys[i].Num("t"), t1 = keys[i + 1].Num("t"), dt = Math.Max(0.05, t1 - t0);
+                    // a turn that changes inside this piece: many short pieces, each with the turn at its middle (the game
+                    // sets the turn once per piece)
+                    bool smooth = rkeys.Count > 0 && (Math.Abs(AnimEval.AngleAt(an, t1) - AnimEval.AngleAt(an, t0)) > 0.01 || rkeys.Any(r => r.Num("t") > t0 + 0.01 && r.Num("t") < t1 - 0.01));
+                    if (smooth)
+                    {
+                        int n = Math.Clamp((int)Math.Ceiling(dt / 0.2), 2, 30);
+                        var dense = AnimEval.KeyPiece(pts, i, 48); double total = AnimEval.Length(dense);
+                        for (int j = 0; j < n; j++)
+                        {
+                            var (pa, ta) = AnimEval.AlongV(dense, total * j / n); var (pb, tb) = AnimEval.AlongV(dense, total * (j + 1) / n);
+                            double chord = Math.Max(0.01, Math.Sqrt(Math.Pow(pb[0] - pa[0], 2) + Math.Pow(pb[1] - pa[1], 2) + Math.Pow(pb[2] - pa[2], 2)));
+                            var sp = Spline(ids, $"{nm}_seg{i}_{j}", new List<double[]> { pa, pb }, false);
+                            var kn = (List<object?>)((Dictionary<string, object?>)sp["SplineData"]!)["knots"]!;
+                            for (int e = 0; e < 2; e++)
+                            {
+                                var d = e == 0 ? ta : tb;
+                                var t = V(d[0] * chord * 0.6, d[1] * chord * 0.6, d[2] * chord * 0.6);
+                                var kd = (Dictionary<string, object?>)kn[e]!; kd["tangentIn"] = t; kd["tangentOut"] = t;
+                            }
+                            actorsList.Add(sp);
+                            double sdt = dt / n, sspeed = Math.Max(0.01, total / n / sdt), ang = GA(AnimEval.AngleAt(an, t0 + dt * (j + 0.5) / n));
+                            if (first == null) { first = sp; firstSpeed = sspeed; firstAngle = ang; }
+                            seq.Add(SendItem(Send(actor, MoveMsg(sp, sspeed, ang, false))));
+                            seq.Add(Wait(sdt));
+                        }
+                        continue;
+                    }
                     // the segment with its neighbours' directions, so the joins stay smooth
                     var seg = new List<double[]> { pts[i], pts[i + 1] };
-                    var sp = Spline(ids, $"{nm}_seg{i}", seg, false);
-                    var kn = (List<object?>)((Dictionary<string, object?>)sp["SplineData"]!)["knots"]!;
+                    var sp1 = Spline(ids, $"{nm}_seg{i}", seg, false);
+                    var kn1 = (List<object?>)((Dictionary<string, object?>)sp1["SplineData"]!)["knots"]!;
                     for (int e = 0; e < 2; e++)
                     {
                         int j = i + e;
                         double[] a = pts[Math.Max(j - 1, 0)], b = pts[Math.Min(j + 1, pts.Count - 1)];
                         double kk = j > 0 && j < pts.Count - 1 ? 0.3 : 0.6;
                         var t = V((b[0] - a[0]) * kk, (b[1] - a[1]) * kk, (b[2] - a[2]) * kk);
-                        var kd = (Dictionary<string, object?>)kn[e]!; kd["tangentIn"] = t; kd["tangentOut"] = t;
+                        var kd = (Dictionary<string, object?>)kn1[e]!; kd["tangentIn"] = t; kd["tangentOut"] = t;
                     }
-                    actorsList.Add(sp);
-                    double dt = Math.Max(0.05, keys[i + 1].Num("t") - keys[i].Num("t")), speed = Math.Max(0.01, Len(seg) / dt);
-                    if (first == null) { first = sp; firstSpeed = speed; }
-                    seq.Add(SendItem(Send(actor, MoveMsg(sp, speed, GameAngle(keys[i].Num("angle")), false))));
+                    actorsList.Add(sp1);
+                    double speed = Math.Max(0.01, Len(seg) / dt), ang1 = GA(rkeys.Count > 0 ? AnimEval.AngleAt(an, t0) : keys[i].Num("angle"));
+                    if (first == null) { first = sp1; firstSpeed = speed; firstAngle = ang1; }
+                    seq.Add(SendItem(Send(actor, MoveMsg(sp1, speed, ang1, false))));
                     seq.Add(Wait(dt));
                 }
                 actor["MovementComponent"] = new Dictionary<string, object?>
                 {
                     ["_type"] = "SplineMovementComponent", ["SerialisableUid"] = ids.Next(), ["ParentActorCreate"] = null, ["Spline"] = first,
-                    ["MoveSpeed"] = firstSpeed, ["RotationAngle"] = GameAngle(keys[0].Num("angle")), ["Loop"] = 0L, ["StartImmediately"] = 0L, ["StartFromNearestPoint"] = 0L,
+                    ["MoveSpeed"] = firstSpeed, ["RotationAngle"] = firstAngle, ["Loop"] = 0L, ["StartImmediately"] = 0L, ["StartFromNearestPoint"] = 0L,
                 };
                 if (trig && loop)
                 {
@@ -196,7 +241,7 @@ public static class AnimExport
                 bool closed = an.Truthy("closed");
                 var sp = Spline(ids, nm + "_path", pts, closed);
                 actorsList.Add(sp);
-                double speed = an.Num("speed", 20), angle = GameAngle(an.Num("angle"));
+                double speed = an.Num("speed", 20), angle = GameAngle(an.Num("angle"), ModelImport.IsImportUid(tiles[k].Uid));
                 actor["MovementComponent"] = new Dictionary<string, object?>
                 {
                     ["_type"] = "SplineMovementComponent", ["SerialisableUid"] = ids.Next(), ["ParentActorCreate"] = null, ["Spline"] = sp,
@@ -205,12 +250,64 @@ public static class AnimExport
                 if (trig) script = Script(ids, nm + "_script", false, false, true, new() { SendItem(Send(actor, MoveMsg(sp, speed, angle, loop))) });
                 log?.Invoke($"animation: object {k} on a path ({pts.Count} points, {Len(pts):0} m, {speed:0} m/s)" + (loop ? ", loops" : "") + (trig ? ", trigger" : ""));
             }
+            if (tiles[k].Key is { } pk && actor.GetValueOrDefault("MovementComponent") != null) parents.TryAdd(pk, actor);
             if (script != null)
             {
                 actorsList.Add(script);
                 if (trig) actorsList.Add(Trigger(ids, nm + "_trigger", an.Obj("trigger")!, script));
             }
         }
+        if (Emitters.Any(map)) AddEmitters(map!, parents, ids, actorsList, log);
         return KslfBuild.ReplaceObject(pack, obj, top);
+    }
+
+    static Dictionary<string, object?> Uref(uint uid, string type) => new() { ["uid"] = uid.ToString("X8"), ["type"] = type };
+
+    /// sounds (AudioActor) and effects (EffectGenerator) of the map: fixed, or attached to the actor of a moving object
+    static void AddEmitters(JObj map, Dictionary<string, Dictionary<string, object?>> parents, Ids ids, List<object?> actorsList, Action<string>? log)
+    {
+        Dictionary<string, object?>? Attach(JObj e)
+        {
+            string? link = e.Str("link");
+            if (link == null) return null;
+            if (!parents.TryGetValue(link, out var parent)) { log?.Invoke($"emitter {e.Str("id")}: its object {link} does not move in the game, so it stays where it is"); return null; }
+            return new()
+            {
+                ["_type"] = "AttacherMovementComponent", ["SerialisableUid"] = ids.Next(), ["ParentActorCreate"] = parent,
+            };
+        }
+        int n = 0;
+        foreach (var e in Emitters.List(map, "sound"))
+        {
+            if (Emitters.Sound(e.Str("id")) is not { } it) continue;
+            actorsList.Add(new Dictionary<string, object?>
+            {
+                ["_type"] = "AudioActor", ["SerialisableUid"] = ids.Next(), ["Name"] = $"bmb_sound{n}", ["IsCommented"] = 0L,
+                ["WorldMatrix"] = Mat(e.Num("x"), e.Num("y"), e.Num("z")),
+                ["AudioComponent"] = new Dictionary<string, object?> { ["SerialisableUid"] = ids.Next(), ["AudioEntity"] = Uref(EmitterSound.ProxyUid(e, it.Uid), "AudioEntityProxy") },
+                ["MovementComponent"] = Attach(e),
+            });
+            log?.Invoke($"sound {it.Name} at ({e.Num("x"):0}, {e.Num("z"):0})" + (e.Str("link") != null ? $", on {e.Str("link")}" : ""));
+            n++;
+        }
+        n = 0;
+        foreach (var e in Emitters.List(map, "fx"))
+        {
+            if (Emitters.FxItem(e.Str("id")) is not { } it) continue;
+            bool trig = e.Str("start") == "trigger" && e.Obj("trigger") != null;
+            var fx = new Dictionary<string, object?>
+            {
+                ["_type"] = "EffectGenerator", ["SerialisableUid"] = ids.Next(), ["Name"] = $"bmb_fx{n}", ["IsCommented"] = 0L,
+                // the turn: a linked one has it worked out from its object's first spot ("wrot"), else its own
+                ["WorldMatrix"] = Mat(e.Num("x"), e.Num("y"), e.Num("z"), (e.Str("link") != null && e.ContainsKey("wrot") ? e.Num("wrot") : e.Num("rot")) * Math.PI / 180),
+                ["Alignment"] = 0L, ["Deactivate"] = trig ? 1L : 0L, ["SpecialEffect"] = Uref(it.Uid, "SpecialFX"),
+                ["StartTime"] = 0.0, ["T1LoopStart"] = 0.0, ["T2LoopEnd"] = it.T2, ["LoopType"] = 2L,
+                ["MovementComponent"] = Attach(e),
+            };
+            actorsList.Add(fx);
+            if (trig) actorsList.Add(Trigger(ids, $"bmb_fx{n}_trigger", e.Obj("trigger")!, fx));
+            log?.Invoke($"effect {it.Name} at ({e.Num("x"):0}, {e.Num("z"):0})" + (trig ? ", starts by a trigger box" : "") + (e.Str("link") != null ? $", on {e.Str("link")}" : ""));
+            n++;
+        }
     }
 }

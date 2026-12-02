@@ -316,7 +316,7 @@ public sealed partial class MainForm
                 FitPanels(); await pump(40);
                 shot($"size_{w}_{m}");
                 var right = _topRight.RectangleToScreen(_topRight.ClientRectangle);
-                var last = _topTabs.Controls[_topTabs.Controls.Count - 1];
+                var last = _topTabs.Controls.Cast<Control>().Last(q => q.Visible);
                 var tabs = last.RectangleToScreen(last.ClientRectangle);
                 bool fits = right.Right <= RectangleToScreen(ClientRectangle).Right && (right.Top >= tabs.Bottom - 2 || tabs.Right <= right.Left) && tabs.Right <= RectangleToScreen(ClientRectangle).Right;
                 ok($"Size {w}x{h} {m}: the top bar fits, the middle has room", fits && Centre.Width >= 300 && Centre.Height >= 180);

@@ -25,7 +25,7 @@ public sealed partial class View3D
     public string? PathEditing;      // obj key whose path is being drawn / edited
     public string? TrigPlacing;      // obj key whose trigger box is being placed
     int _dragPt = -1;
-    static readonly Color AnimBg = ColorTranslator.FromHtml("#171b22");
+    static readonly Color AnimBg = ColorTranslator.FromHtml("#0d1826");
 
     // ---- the data
     public int ObjIndex(string? key) => key != null && key.StartsWith("obj:") && int.TryParse(key[4..], out int n) && n < (D.Map.Arr("objects")?.Count ?? 0) ? n : -1;
@@ -91,9 +91,9 @@ public sealed partial class View3D
     // ---- the panels
     void MakeAnimPanels(Panel centre, FlowLayoutPanel top)
     {
-        _subObj = Theme.Radio("▦ Objects", "#2a3a52", () => SetSub("objects"));
-        _subAnim = Theme.Radio("▶ Animation", "#2a3a52", () => SetSub("anim"));
-        foreach (var r in new[] { _subObj, _subAnim }) { r.Font = Theme.Bold; r.FlatAppearance.CheckedBackColor = ColorTranslator.FromHtml("#c08a1a"); }
+        _subObj = Theme.Radio("▦ Objects", "#1d2f4a", () => SetSub("objects"));
+        _subAnim = Theme.Radio("▶ Animation - beta", "#1d2f4a", () => SetSub("anim"));
+        foreach (var r in new[] { _subObj, _subAnim }) { r.Font = Theme.Bold; r.FlatAppearance.CheckedBackColor = ColorTranslator.FromHtml("#ff7a1a"); }
         _subObj.Checked = true;
         Look.Tip(_subObj, "Add, move, turn and size your objects");
         Look.Tip(_subAnim, "The start camera, and objects that move: keyframes, a path, spin, a trigger box");
@@ -101,6 +101,7 @@ public sealed partial class View3D
         var subs = new TableLayoutPanel { AutoSize = true, AutoSizeMode = AutoSizeMode.GrowAndShrink, ColumnCount = 2, RowCount = 1, Margin = new Padding(0, 0, 10, 0), BackColor = Color.Transparent };
         subs.ColumnStyles.Add(new ColumnStyle(SizeType.AutoSize)); subs.ColumnStyles.Add(new ColumnStyle(SizeType.AutoSize));
         subs.Controls.Add(_subObj, 0, 0); subs.Controls.Add(_subAnim, 1, 0);
+        MakeEmitRadios(subs);
         top.Controls.Add(subs); top.Controls.SetChildIndex(subs, 0);
         _subRow = subs;
 
@@ -129,7 +130,7 @@ public sealed partial class View3D
         _animDock.Visible = false; _animSash.Visible = false;
         // the right column (the map panel is hidden in this sub-tab): the object list moves in while it is open
         _animCol = new Panel { Dock = DockStyle.Right, Width = 340, BackColor = Pn };
-        _colSplit = new Splitter { Dock = DockStyle.Top, Height = 5, BackColor = ColorTranslator.FromHtml("#2a313c"), MinSize = 90, MinExtra = 120 };
+        _colSplit = new Splitter { Dock = DockStyle.Top, Height = 5, BackColor = ColorTranslator.FromHtml("#1d2f4a"), MinSize = 90, MinExtra = 120 };
         _animCol.Controls.Add(_animSet); _animCol.Controls.Add(_colSplit);
         _animColSash = _f.PanelSash(DockStyle.Right, "animcol", _animCol, 340);
         centre.Controls.Add(_animCol); centre.Controls.Add(_animColSash);
@@ -140,35 +141,42 @@ public sealed partial class View3D
     {
         if (s == Sub) return;
         Sub = s;
-        if (_subObj != null) { _subObj.Checked = s == "objects"; _subAnim.Checked = s == "anim"; }
-        PathEditing = null; TrigPlacing = null; AnimStop();
-        if (s == "anim") StopPlacing();
+        if (_subObj != null) { _subObj.Checked = s == "objects"; _subAnim.Checked = s == "anim"; _subSound.Checked = s == "sound"; _subFx.Checked = s == "fx"; }
+        PathEditing = null; TrigPlacing = null; EmPlacing = false; EmTrigPlacing = false; EmSel = -1; G.Cursor = Cursors.Default; AnimStop();
+        if (s != "objects") StopPlacing();
+        if (s is "sound" or "fx") { MultiSel = new(); Select(null); }            // what was picked in Objects / Animation does not follow into Sounds / Particles
+        _emMode = "move"; _emDragAxis = null; _emHot = null; _fxPlay = false; _fxTimer?.Stop(); SndStop();
+        if (_gizmoBtns.TryGetValue("scale", out var sb)) sb.Visible = s != "anim";                // a moving object is only moved / turned (a scale cannot be animated)
+        if (s == "anim" && Gizmo == "scale") { Gizmo = "move"; GizmoButtons(); }
         ShowPanels(Active, SceneMode);
+        _f.V3DockLayout();
         _f.Refit();
         AnimChanged();
-        PanelShow(AnimTab ? null : PickOf(Sel));
+        PanelShow(Sub != "objects" ? null : PickOf(Sel));
+        if (EmitTab) EmSettings();
         if (AnimTab) AnimInfoLine();
     }
 
     /// the object list: in the Animation sub-tab at the top of the right column, else back at the right of the 3D view
-    void AnimColumn(bool anim)
+    DockStyle _outlDock;
+    void AnimColumn(bool anim, bool emit = false)
     {
         if (_animCol == null || _outl == null) return;
-        _animCol.Visible = anim; _animColSash.Visible = anim;
+        _animCol.Visible = anim || emit; _animColSash.Visible = anim || emit; _colSplit.Visible = anim;
         if (anim && _outl.Parent != _animCol)
         {
-            _outlHome = (_outl.Parent!, _outl.Parent!.Controls.GetChildIndex(_outl));
+            _outlHome = _outl.Parent is { } from ? (from, from.Controls.GetChildIndex(_outl)) : null;      // null: its dock window is closed
+            _outlDock = _outl.Dock;
             _animCol.Controls.Add(_outl);
             _animCol.Controls.SetChildIndex(_outl, _animCol.Controls.Count - 1);       // docked first: the top
             _outl.Dock = DockStyle.Top;
             _outl.Height = _colTopH > 0 ? _colTopH : Math.Max(160, (int)(_animCol.Height * 0.42));
         }
-        else if (!anim && _outl.Parent == _animCol && _outlHome is { } h)
+        else if (!anim && _outl.Parent == _animCol)
         {
             _colTopH = _outl.Height;
-            h.Home.Controls.Add(_outl);
-            h.Home.Controls.SetChildIndex(_outl, h.Index);
-            _outl.Dock = DockStyle.Right;
+            _animCol.Controls.Remove(_outl);
+            if (_outlHome is { Home.IsDisposed: false } h) { _outl.Dock = _outlDock; h.Home.Controls.Add(_outl); h.Home.Controls.SetChildIndex(_outl, h.Index); }
         }
     }
 
@@ -198,6 +206,7 @@ public sealed partial class View3D
         Button Btn(string t, string bg, Action a, string? tip = null) { var b = Theme.Colored(t, bg, a); b.AutoSize = false; b.Width = Math.Max(120, w); b.Height = 28; b.TextAlign = ContentAlignment.MiddleLeft; if (tip != null) Look.Tip(b, tip); _animSet.Controls.Add(b); return b; }
         FlowLayoutPanel Row() { var f = new FlowLayoutPanel { AutoSize = true, AutoSizeMode = AutoSizeMode.GrowAndShrink, WrapContents = false, Margin = new Padding(0), BackColor = Color.Transparent }; _animSet.Controls.Add(f); return f; }
         L("ANIMATION", ColorTranslator.FromHtml("#ffb050"), true);
+        L(Lang.T("⚠ BETA: animation is still under work."), Theme.Warn);
         string? key = Sel;
         string? no = AnimNo(key);
         if (no != null)
@@ -355,6 +364,14 @@ public sealed partial class View3D
         AnimSet(key, a, field == "t" ? $"Key moved to {v:0.00} s" : "Key changed");
     }
 
+    /// the little up / down arrows of a position key in the timeline: raise / lower it by d metres
+    public void AnimNudgeHeight(string key, double t, double d)
+    {
+        var k = (AnimOf(key)?.Arr("keys") ?? new()).OfType<JObj>().FirstOrDefault(q => Math.Abs(q.Num("t") - t) < 1e-6);
+        if (k == null) return;
+        KeyEdit(key, "keys", t, "y", k.Num("y") + d);
+    }
+
     /// the camera shows the object and everything it moves through (path, keys, trigger box)
     public void AnimFrame(string key)
     {
@@ -492,7 +509,7 @@ public sealed partial class View3D
     void AnimTick()
     {
         if (!Playing) return;
-        if (!AnimTab) { AnimStop(); return; }
+        if (!AnimOn) { AnimStop(); return; }
         double len = TimeLen();
         PlayT = _playFrom + (DateTime.UtcNow - _playStart).TotalSeconds;
         if (PlayT > len) { _playFrom = 0; _playStart = DateTime.UtcNow; PlayT = 0; }
@@ -502,6 +519,7 @@ public sealed partial class View3D
     public void AnimTimeMoved(bool settle = true)
     {
         if (_animTime != null) _animTime.Text = $"{PlayT:0.00} s";
+        if (_emTime != null && !_emTime.IsDisposed) _emTime.Text = $"{PlayT:0.00} s";
         AnimPosePicks();
         _tl?.Invalidate();
         if (settle && PickOf(Sel) is { } p) Select(p.Key, true);
@@ -514,9 +532,10 @@ public sealed partial class View3D
     {
         _rest.Clear();
         foreach (var p in Picks) if (p.Key.StartsWith("obj:") && !_rest.ContainsKey(p.Key)) _rest[p.Key] = ((double[])p.Pos.Clone(), p.Turn);
+        EmSync();
         AnimRefresh();
         AnimPosePicks();
-        if (AnimTab) AnimSettings();
+        if (AnimTab) AnimSettings(); else if (EmitTab) EmSettings();
         _tl?.Invalidate();
     }
 
@@ -530,7 +549,7 @@ public sealed partial class View3D
     /// the picks (selection boxes, handles) follow the animation in the Animation sub-tab, else stand at rest
     void AnimPosePicks()
     {
-        bool on = AnimTab;
+        bool on = AnimOn;
         foreach (var p in Picks)
         {
             if (!_rest.TryGetValue(p.Key, out var r)) continue;
@@ -543,7 +562,7 @@ public sealed partial class View3D
     /// which objects are drawn moving (left out of the still scene); the still scene is made again when that changes
     void AnimRefresh()
     {
-        var nw = AnimTab ? AnimatedKeys().Where(k => !ViewHidden.Contains(k)).ToHashSet() : new HashSet<string>();
+        var nw = AnimOn ? AnimatedKeys().Where(k => !ViewHidden.Contains(k)).ToHashSet() : new HashSet<string>();
         if (nw.SetEquals(_moving)) return;
         _moving.Clear(); foreach (var k in nw) _moving.Add(k);
         if (_mesh != null) Compile(_mesh);
@@ -610,7 +629,8 @@ public sealed partial class View3D
             for (int i = 0; i < dots.Count; i++)
             {
                 var b = me && (key == PathEditing || mode == "keys") ? sel : pts;
-                b.Add((float)dots[i][0], (float)dots[i][1] + .4f, (float)dots[i][2], me ? (i == _dragPt && key == PathEditing ? new Rgba(1, 1, 1) : i == 0 ? new Rgba(.3f, 1, .4f) : new Rgba(1, .85f, .2f)) : new Rgba(.75f, .6f, .25f, .7f));
+                bool picked = mode == "keys" && _tl != null && AnimEval.Keys(a) is { } kl && i < kl.Count && _tl.SelKeys.Contains((key, "keys", kl[i].Num("t")));
+                b.Add((float)dots[i][0], (float)dots[i][1] + .4f, (float)dots[i][2], picked ? new Rgba(.3f, .8f, 1f) : me ? (i == _dragPt && key == PathEditing ? new Rgba(1, 1, 1) : i == 0 ? new Rgba(.3f, 1, .4f) : new Rgba(1, .85f, .2f)) : new Rgba(.75f, .6f, .25f, .7f));
             }
             if (a.Str("start") == "trigger" && a.Obj("trigger") is { } t)
             {
@@ -670,6 +690,26 @@ public sealed partial class View3D
             b["path"] = l;
             AnimSet(pk, b, $"Path: {l.Count} point(s) - Enter / right click = done");
             return true;
+        }
+        // a key point of a keyframe animation: a click picks it (the object goes to its time, so its move / turn handles sit there)
+        if (HandleAt(x, y) != null) return false;
+        foreach (var key in AnimatedKeys())
+        {
+            var a = AnimOf(key);
+            if (a == null || AnimEval.Mode(a) != "keys" || ViewHidden.Contains(key)) continue;
+            foreach (var k in AnimEval.Keys(a))
+            {
+                var s = Screen(V(k.Num("x"), k.Num("y") + .4, k.Num("z")));
+                if (s == null || Math.Sqrt(Math.Pow(s.Value.X - x, 2) + Math.Pow(s.Value.Y - y, 2)) >= 11) continue;
+                double t = k.Num("t");
+                AnimStop();
+                if (Sel != key) Select(key);
+                _tl.SelKeys.Clear(); _tl.SelKeys.Add((key, "keys", t));
+                PlayT = t; AnimTimeMoved();
+                AnimSettings(); _tl.Invalidate();
+                _f.Say($"Key point at {t:0.00} s picked: move it / turn it with the handles (the blue arrow raises and lowers it). Ctrl+Z undoes");
+                return true;
+            }
         }
         return false;
     }
@@ -854,9 +894,10 @@ public sealed class AnimTimeline : Control
     (string Mode, int X0, double T0)? _drag;            // "scrub" / "keys" / "box" / "pan" / "bar"
     List<(string Key, string Row, double T)> _dragKeys = new();
     double _dragDt;
+    (string Key, string Row, double T)? _hover;          // the position key under the mouse: it shows its up / down arrows
     readonly List<(Rectangle R, string Kind, string Key, string Row, double T)> _hits = new();
-    static readonly Color Bg = ColorTranslator.FromHtml("#171b22"), Line = ColorTranslator.FromHtml("#2a313c"), Txt = ColorTranslator.FromHtml("#d8dee6"), Dim = ColorTranslator.FromHtml("#5d6875"),
-        Head = ColorTranslator.FromHtml("#20262f"), SelRow = ColorTranslator.FromHtml("#26303e"), Key = ColorTranslator.FromHtml("#ffd23b"), KeySel = ColorTranslator.FromHtml("#4fc3ff"), Play = ColorTranslator.FromHtml("#ff4a4a");
+    static readonly Color Bg = ColorTranslator.FromHtml("#0d1826"), Line = ColorTranslator.FromHtml("#1d2f4a"), Txt = ColorTranslator.FromHtml("#d8e4f0"), Dim = ColorTranslator.FromHtml("#5d6875"),
+        Head = ColorTranslator.FromHtml("#16243a"), SelRow = ColorTranslator.FromHtml("#26303e"), Key = ColorTranslator.FromHtml("#ffd23b"), KeySel = ColorTranslator.FromHtml("#4fc3ff"), Play = ColorTranslator.FromHtml("#ff4a4a");
     static readonly Font F = new("Segoe UI", 8.5f), Fb = new("Segoe UI", 8.5f, FontStyle.Bold), Fs = new("Segoe UI Symbol", 9.5f);
 
     public AnimTimeline(View3D v)
@@ -875,6 +916,7 @@ public sealed class AnimTimeline : Control
     Rectangle Thumb { get { var b = Bar; double tot = Total; int x = b.X + (int)(_t0 / tot * b.Width), w = Math.Max(24, (int)(_len / tot * b.Width)); return new(Math.Min(x, b.Right - w), b.Y + 2, w, BarH - 4); } }
     void ScrollTo(double t0) { _t0 = Math.Clamp(t0, 0, Math.Max(0, Total - _len)); _autoFit = false; Invalidate(); }
 
+    public void HoverTest(string key, string row, double t) { _hover = (key, row, t); Invalidate(); }
     public void Fit() { _t0 = 0; _len = Math.Max(2, V.TimeLen()); _autoFit = true; Invalidate(); }
     public double ViewStart => _t0;
     public double ViewLen => _len;
@@ -1038,7 +1080,24 @@ public sealed class AnimTimeline : Control
             if (x < LabelW) continue;                    // behind the names: not shown, not clickable
             Diamond(g, x, y + RowH / 2, s ? KeySel : c, s);
             _hits.Add((new Rectangle((int)x - 7, y + 2, 14, RowH - 4), "key", key, row, t));
+            if (row == "keys" && _hover is { } hv && hv.Key == key && hv.Row == row && Math.Abs(hv.T - t) < 1e-6 && _drag == null)
+            {
+                // small arrows right of the key: raise / lower it (0.5 m; Shift = 5 m, Alt = 0.1 m)
+                var up = new Rectangle((int)x + 8, y + 1, 11, 10); var dn = new Rectangle((int)x + 8, y + RowH - 11, 11, 10);
+                Arrow(g, up, true, _hoverArrow == "up"); Arrow(g, dn, false, _hoverArrow == "down");
+                _hits.Add((up, "up", key, row, t)); _hits.Add((dn, "down", key, row, t));
+            }
         }
+    }
+
+    string _hoverArrow = "";
+    static void Arrow(Graphics g, Rectangle r, bool up, bool hot)
+    {
+        using var bg = new SolidBrush(hot ? ColorTranslator.FromHtml("#4fc3ff") : ColorTranslator.FromHtml("#2e3a4a"));
+        g.FillRectangle(bg, r);
+        float cx = r.X + r.Width / 2f, cy = r.Y + r.Height / 2f;
+        var tri = up ? new[] { new PointF(cx, cy - 3), new PointF(cx + 3.5f, cy + 2.5f), new PointF(cx - 3.5f, cy + 2.5f) } : new[] { new PointF(cx, cy + 3), new PointF(cx + 3.5f, cy - 2.5f), new PointF(cx - 3.5f, cy - 2.5f) };
+        using var fb = new SolidBrush(hot ? Color.Black : Color.White); g.FillPolygon(fb, tri);
     }
 
     double Drag(string key, string row, double t) => _drag?.Mode == "keys" && _dragKeys.Contains((key, row, t)) ? _dragDt : 0;
@@ -1118,6 +1177,14 @@ public sealed class AnimTimeline : Control
         {
             case "obj": V.Select(hh.Key); break;
             case "watch": V.AnimStopwatch(hh.Key, hh.Row); break;
+            case "up":
+            case "down":
+            {
+                double step = (ModifierKeys & Keys.Shift) != 0 ? 5 : (ModifierKeys & Keys.Alt) != 0 ? 0.1 : 0.5;
+                V.AnimNudgeHeight(hh.Key, hh.T, hh.Kind == "up" ? step : -step);
+                if (hh.Key != V.Sel) V.Select(hh.Key);
+                break;
+            }
             case "key":
                 var k = (hh.Key, hh.Row, hh.T);
                 if (add) { if (!SelKeys.Remove(k)) SelKeys.Add(k); }
@@ -1173,12 +1240,16 @@ public sealed class AnimTimeline : Control
             return;
         }
         var h = HitAt(e.Location);
-        Cursor = h?.Kind is "key" or "watch" or "obj" or "bar" ? Cursors.Hand : e.Y < Ruler && e.X > LabelW ? Cursors.SizeWE : Cursors.Default;
-        string tip = h is { Kind: "key" } hk ? KeyTip(hk.Key, hk.Row, hk.T) : h is { Kind: "watch" } ? Lang.T("Stopwatch: on = this row makes keys, off = all its keys go") : "";
+        // the key under the mouse (or its arrows) shows the up / down arrows
+        var nh = h is { Kind: "key" or "up" or "down", Row: "keys" } hq ? ((string, string, double)?)(hq.Key, hq.Row, hq.T) : null;
+        string na = h?.Kind is "up" or "down" ? h.Value.Kind : "";
+        if (!Equals(nh, _hover) || na != _hoverArrow) { _hover = nh; _hoverArrow = na; Invalidate(); }
+        Cursor = h?.Kind is "key" or "watch" or "obj" or "bar" or "up" or "down" ? Cursors.Hand : e.Y < Ruler && e.X > LabelW ? Cursors.SizeWE : Cursors.Default;
+        string tip = h is { Kind: "up" } ? Lang.T("Raise this key 0.5 m (Shift = 5 m, Alt = 0.1 m)") : h is { Kind: "down" } ? Lang.T("Lower this key 0.5 m (Shift = 5 m, Alt = 0.1 m)") : h is { Kind: "key" } hk ? KeyTip(hk.Key, hk.Row, hk.T) : h is { Kind: "watch" } ? Lang.T("Stopwatch: on = this row makes keys, off = all its keys go") : "";
         if (tip != _tipText) { _tipText = tip; if (tip == "") _tip.Hide(this); else _tip.Show(tip, this, e.X + 14, e.Y + 18, 4000); }
     }
 
-    readonly ToolTip _tip = new() { BackColor = ColorTranslator.FromHtml("#20262f"), ForeColor = ColorTranslator.FromHtml("#d8dee6") };
+    readonly ToolTip _tip = new() { BackColor = ColorTranslator.FromHtml("#16243a"), ForeColor = ColorTranslator.FromHtml("#d8e4f0") };
     string _tipText = "";
 
     string KeyTip(string key, string row, double t)
@@ -1190,7 +1261,7 @@ public sealed class AnimTimeline : Control
             : head + "\n" + $"{Lang.T("Turn")} {k.Num("angle"):0.#}°";
     }
 
-    protected override void OnMouseLeave(EventArgs e) { base.OnMouseLeave(e); _tipText = ""; _tip.Hide(this); }
+    protected override void OnMouseLeave(EventArgs e) { base.OnMouseLeave(e); _tipText = ""; _tip.Hide(this); if (_hover != null) { _hover = null; _hoverArrow = ""; Invalidate(); } }
 
     protected override void OnMouseDoubleClick(MouseEventArgs e)
     {

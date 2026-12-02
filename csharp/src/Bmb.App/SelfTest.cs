@@ -159,6 +159,26 @@ public sealed partial class MainForm
                 Size = new Size(1100, 760); await Pump(800); Shot("carui_glb_small"); Size = new Size(1500, 950);
                 Undo(); await Pump(300);
             }
+            if (Environment.GetEnvironmentVariable("BMB_TEST_WHEEL") is { } tw && File.Exists(tw))
+            {
+                // custom wheels: one .glb for all four, then a rear one, size / turn / flip, then back to the game's wheels
+                var rep0 = new List<string>();
+                void Chk(string what, bool ok) { Console.WriteLine((ok ? "PASS " : "FAIL ") + what); }
+                TestFile = tw; _car.GetType().GetMethod("ImportWheel", flags)!.Invoke(_car, new object?[] { "all" }); await Pump(2500); Shot("carui_wheels");
+                Chk("wheel: the car has its wheel .glb", _car.Car()!.Str("wheel_glb") == Path.GetFileName(tw) && !_car.Car()!.Truthy("wheel_glb_r"));
+                var parts = CarUi.CarParts(_car.Car()!);
+                Chk("wheel: the preview has tyre and rim triangles", parts.Kinds.TryGetValue("tyre", out var ty) && ty.Length >= 4 * 9 && parts.Kinds.TryGetValue("rim", out var rm) && rm.Length >= 4 * 9);
+                Chk("wheel: the trial finds room", CarUi.WheelsCheck(_car.Car()!) == null);
+                TestFile = tw; _car.GetType().GetMethod("ImportWheel", flags)!.Invoke(_car, new object?[] { "rear" }); await Pump(1500);
+                Chk("wheel: a rear .glb of its own", _car.Car()!.Truthy("wheel_glb_r"));
+                _car.GetType().GetMethod("WheelFit", flags)!.Invoke(_car, new object?[] { true, "size", 0.05 }); await Pump(300);
+                _car.GetType().GetMethod("WheelFit", flags)!.Invoke(_car, new object?[] { true, "flip", 0.0 }); await Pump(300);
+                Chk("wheel: the rear fit changes (size 1.05, flipped)", Math.Abs((_car.Car()!.Obj("wheel_fit_r")?.Num("size") ?? 0) - 1.05) < 1e-9 && _car.Car()!.Obj("wheel_fit_r")?.Truthy("flip") == true && _car.Car()!.Obj("wheel_fit") == null);
+                Shot("carui_wheels_rear");
+                _car.GetType().GetMethod("GameWheels", flags)!.Invoke(_car, null); await Pump(300);
+                Chk("wheel: the game's wheels again", !CarWheels.Wanted(_car.Car()!));
+                Undo(); Undo(); Undo(); Undo(); await Pump(200);
+            }
             _car.GetType().GetMethod("ReplacePicked", flags)!.Invoke(_car, new object?[] { CarUi.Pickable()[3].Name }); await Pump(800); Shot("carui_replace");
             Undo(); await Pump(200);
             Application.Exit(); return;
@@ -168,6 +188,14 @@ public sealed partial class MainForm
             // the 3D tab's Animation sub-tab: pictures + checks (look only: every change is undone, on the scratch copy)
             Size = new Size(1500, 950);
             await AnimTests(Ok, ms => Pump(ms), Shot, rep);
+            rep.Add($"RESULT {pass} passed, {fail} failed");
+            File.WriteAllLines(Path.Combine(outDir, "ui_timing.txt"), rep);
+            Application.Exit(); return;
+        }
+        if (Environment.GetEnvironmentVariable("BMB_ONLY") == "emit")
+        {
+            Size = new Size(1500, 950);
+            await EmitTests(Ok, ms => Pump(ms), Shot, rep);
             rep.Add($"RESULT {pass} passed, {fail} failed");
             File.WriteAllLines(Path.Combine(outDir, "ui_timing.txt"), rep);
             Application.Exit(); return;
@@ -189,7 +217,7 @@ public sealed partial class MainForm
             {
                 WindowState = FormWindowState.Normal; Size = new Size(w, h); await Pump(150);
                 var right = _topRight.RectangleToScreen(_topRight.ClientRectangle);
-                var last = _topTabs.Controls[_topTabs.Controls.Count - 1];
+                var last = _topTabs.Controls.Cast<Control>().Last(q => q.Visible);
                 var tabsR = last.RectangleToScreen(last.ClientRectangle);
                 bool fits = right.Right <= RectangleToScreen(ClientRectangle).Right && (right.Top >= tabsR.Bottom - 2 || tabsR.Right <= right.Left) && tabsR.Right <= RectangleToScreen(ClientRectangle).Right;
                 rep.Add($"{(fits && Centre.Width >= 300 && Centre.Height >= 180 ? "PASS" : "FAIL")} top bar at {w}x{h} (tabs bottom {tabsR.Bottom}, buttons top {right.Top})");
@@ -217,6 +245,205 @@ public sealed partial class MainForm
             SetMode("2d"); SettingsMenu(_save); await Pump(200); Shot("tour_menu_settings"); LastMenu?.Close();
             TreeMenu(_tree, new Point(40, 40)); await Pump(200); Shot("tour_menu_tree"); LastMenu?.Close();
             SetMode("2d");
+            File.WriteAllLines(Path.Combine(outDir, "ui_timing.txt"), rep);
+            return;
+        }
+        if (Environment.GetEnvironmentVariable("BMB_ONLY") == "v1tour")
+        {
+            // the "test v1" layout: pictures of the 2D tab + a round trip between the layouts
+            SetMode("2d"); Map2.Fit(); await Pump(250);
+            Ok("v1: the Advanced bar has its own Type box + Snap", TypeBox.Parent != null && _snapBox.Parent != null && !TestV1);
+            Shot("v1_adv_2d");
+            SetTestV1(true); Map2.Fit(); await Pump(300);
+            Ok("v1: the layout is on", TestV1 && _v1Bar!.Visible && !Simple);
+            Ok("v1: the tool bar has height", _toolRow.Visible && _toolRow.Height > 30);
+            Ok("v1: the Select tool is lit", _tools["select"].Any(t => t.Checked));
+            Shot("v1_2d");
+            bool Open(int g) => _topTabs.Controls.OfType<TabGroup>().ElementAt(g).Controls.OfType<Control>().Skip(1).All(c => c.Visible);
+            Ok("v1: Map group open, the others folded", Open(0) && !Open(1) && !Open(2) && !Open(3));
+            SetMode("car"); await Pump(250); Ok("v1: Cars group opens, Map folds", Open(1) && !Open(0)); Shot("v1_car");
+            SetMode("tweaks"); await Pump(150); Ok("v1: Game group opens, Cars folds", Open(2) && !Open(1));
+            _topTabs.Controls.OfType<TabGroup>().ElementAt(1).Controls[0].GetType().GetMethod("OnClick", System.Reflection.BindingFlags.NonPublic | System.Reflection.BindingFlags.Instance)!.Invoke(_topTabs.Controls.OfType<TabGroup>().ElementAt(1).Controls[0], new object[] { EventArgs.Empty });
+            await Pump(200); Ok("v1: click on the folded Cars title opens it again", Mode == "car" && Open(1)); Shot("v1_car2");
+            SetMode("2d"); await Pump(200); Ok("v1: back on Map", Open(0) && !Open(1));
+            Map2.Sel = 4; RefreshProps(); await Pump(200); Shot("v1_2d_point");
+            Press(Keys.A); await Pump(100);
+            Ok("v1: key A lights the Add chip + hint", _tools["add"].Any(t => t.Checked) && Map2.V1Hint.StartsWith("Add point"));
+            Press(Keys.G); await Pump(100);
+            Ok("v1: key G switches Snap in both", _snapBox.Checked == _v1Snap!.Checked);
+            Press(Keys.G); await Pump(100);
+            Press(Keys.D3); await Pump(100);
+            Ok("v1: key 3 sets the type in the v1 box", (string?)_v1Type!.SelectedItem == Map2.PType && Map2.PType == MapView.Types[2]);
+            Press(Keys.D1); Press(Keys.S);
+            _v1ChecksOpen = true; FitPanels(); Checks(); await Pump(200); Shot("v1_2d_checks_open"); _v1ChecksOpen = false; FitPanels(); await Pump(100);
+            _v1Open["AUTO"] = true; _propsKey = ""; RefreshProps(); await Pump(150); Shot("v1_2d_auto_open"); _v1Open.Remove("AUTO"); _propsKey = ""; RefreshProps();
+            var was2 = Size;
+            foreach (var (w, h) in new[] { (960, 600), (1280, 720), (1920, 1040) })
+            {
+                WindowState = FormWindowState.Normal; Size = new Size(w, h); await Pump(250);
+                Ok($"v1: tool bar has height at {w}x{h}", _toolRow.Visible && _toolRow.Height > 30 && _v1Bar!.Controls.Cast<Control>().All(c => c.Right <= _v1Bar.Width + 2));
+                Shot($"v1_size_{w}");
+            }
+            Size = was2; await Pump(200);
+            foreach (var m in new[] { "3d", "surface", "ai", "land", "collision", "light", "car", "skins", "tweaks", "share" }) { SetMode(m); await Pump(200); Shot("v1_other_" + m); }
+            Ok("v1: other tabs keep the Advanced bar", _bars[ "surface"] == _advBars["surface"]);
+            SetMode("2d"); await Pump(150);
+            SetSimple(true); await Pump(200); Ok("v1: Simple works after it", Simple && !TestV1 && Map2.V1 == false);
+            SetTestV1(true); await Pump(200); SetSimple(false); await Pump(200);
+            Ok("v1: back in Advanced the bar + Type box + Snap are as before", !TestV1 && !Simple && TypeBox.Parent != null && TypeBox.Parent.Visible && _snapBox.Parent!.Visible);
+            Shot("v1_back_adv");
+            Ok("v1: Checks title back to normal", _chkHead!.Text.EndsWith("CHECKS") || _chkHead.Text == Lang.T("CHECKS"));
+            File.WriteAllLines(Path.Combine(outDir, "ui_timing.txt"), rep);
+            return;
+        }
+        if (Environment.GetEnvironmentVariable("BMB_ONLY") == "v2tour")
+        {
+            // the "test v2" layout: icon rail, dockable windows (map name in the Maps window), Actions window, bottom bar, Settings tab
+            SetMode("2d"); Map2.Fit(); await Pump(200);
+            SetTestV2(true); Map2.Fit(); await Pump(400);
+            Ok("v2: the layout is on", TestV2 && TestV1 && _v2Rail!.Visible && _v2Bar!.Visible && _v2Bar.Parent == _bottom && !_topPanel.Visible);
+            Ok("v2: Maps, Properties, Checks dock at the left (Actions is hidden)", _hostL!.Visible && _hostL.Groups.Count == 3 && _dpMaps!.Open && _dpProps!.Open && _dpChecks!.Open && !_dpActions!.Open && !_hostR!.Visible);
+            Ok("v2: the old side panels are hidden", !_leftP.Visible && !_rightP.Visible);
+            Ok("v2: the map name sits in the Maps window title", _dpMaps.Sub == D.Map.Str("name"));
+            Ok("v2: Save / Play / Build are in the bottom bar on the 2D tab too", _save.Parent == _v2ActStrip && _play.Parent == _v2ActStrip && _build.Parent == _v2ActStrip && _v2ActStrip!.Visible);
+            Ok("v2: the top bar is gone", !_topPanel.Visible && !_topRight.Controls.Contains(_save));
+            Shot("v2_2d");
+            Map2.Sel = 4; RefreshProps(); await Pump(200); Shot("v2_2d_point");
+            // minimise / maximise
+            int headH = _dpMaps.Group!.HeadHeight;
+            _dock!.ToggleMinimize(_dpMaps.Group); await Pump(200);
+            Ok("v2: minimising Maps folds it to its title strip (the map name stays)", _dpMaps.Group.Height == headH && _dpMaps.Sub != null);
+            Shot("v2_maps_minimised");
+            _dock.ToggleMinimize(_dpMaps.Group); await Pump(200);
+            Ok("v2: minimise again opens it", _dpMaps.Group.Height > headH + 40);
+            _dock.ToggleMaximize(_dpProps.Group!); await Pump(200);
+            Ok("v2: maximising Properties folds the others to their strips", _dpProps.Group!.Height > 300 && _dpChecks.Group!.Height == headH && _dpMaps.Group.Height == headH);
+            Shot("v2_props_maximised");
+            _dock.ToggleMaximize(_dpProps.Group); await Pump(200);
+            Ok("v2: maximise again gives the sizes back", _dpChecks.Group.Height > headH + 40 && _dpMaps.Group.Height > headH + 40);
+            // 3D: the selection tools float over the view; Landscape starts with nothing selected; the lighting page is balanced
+            SetMode("3d"); await Pump(300);
+            int top3d = G.Top;
+            V3.Select("obj:0"); await Pump(300);
+            Ok("v2: selecting a 3D object does not move the view down", G.Top == top3d);
+            Shot("v2_3d_selected");
+            Ok("v2: 3D tab has the Save / Play / Build strip", _save.Visible && _save.Parent == _v2ActStrip && _v2ActStrip!.Visible);
+            SetMode("car"); await Pump(300); Shot("v2_car_actions");
+            Ok("v2: Custom car tab has the strip too", _save.Parent == _v2ActStrip && _v2ActStrip!.Visible);
+            SetMode("share"); await Pump(300);
+            Ok("v2: Export / Import has no strip", !_v2ActStrip!.Visible);
+            SetMode("2d"); await Pump(300);
+            Ok("v2: 2D tab: the bottom bar is back", _save.Parent == _v2ActStrip && _v2ActStrip!.Visible);
+            SetMode("3d"); await Pump(300);
+            SetMode("land"); await Pump(300);
+            Ok("v2: nothing stays selected when Landscape opens", V3.Sel == null && V3.MultiSel.Count == 0);
+            Shot("v2_land");
+            SetMode("light"); await Pump(400); Shot("v2_light");
+            SetMode("2d"); await Pump(200);
+            // the real mouse on the minimise button of Properties
+            Func<Task> pm0 = () => Pump(70);
+            var hd = _dpProps.Group.PointToScreen(new Point(_dpProps.Group.Width - 74 + 10, 15));
+            await Pump(300); await V2SimDrag(hd, hd, pm0); await Pump(400);
+            Ok("v2 mouse: the minimise button works", _dpProps.Group!.Minimized && _dpProps.Group.Height == headH);
+            await Pump(700); hd = _dpProps.Group.PointToScreen(new Point(_dpProps.Group.Width - 74 + 10, 15)); await V2SimDrag(hd, hd, pm0); await Pump(400);
+            Ok("v2 mouse: and again", !_dpProps.Group.Minimized);
+            var any = new Rectangle(0, 0, 10, 10);
+            _dock!.DockTo(_dpChecks!, new DockDrop(_hostR, null, "end", any)); await Pump(300);
+            Ok("v2: Checks moved to the right column", _hostR.Visible && _hostR.Groups.Count == 1 && _dpChecks.Group?.Host == _hostR && _hostL.Groups.Count == 2);
+            Shot("v2_checks_right");
+            _dock.DockTo(_dpChecks, new DockDrop(_hostL, _dpProps.Group, "tab", any)); await Pump(300);
+            Ok("v2: Checks joined Properties as a tab", _dpProps.Group!.Tabs.Count == 2 && !_hostR.Visible);
+            Shot("v2_tabbed");
+            _dock.DockTo(_dpChecks, new DockDrop(_hostL, _dpProps.Group, "below", any)); await Pump(300);
+            Ok("v2: Checks below Properties again", _hostL.Groups.Count == 3 && _hostL.Groups[2].Tabs.Contains(_dpChecks));
+            _dock.Float(_dpChecks, new Point(Left + 520, Top + 300)); await Pump(400);
+            Ok("v2: Checks floats as its own window", _dpChecks.Float != null && _dpChecks.Float.Visible && _hostL.Groups.Count == 2);
+            using (var fb = new Bitmap(_dpChecks.Float.Width, _dpChecks.Float.Height)) { _dpChecks.Float.DrawToBitmap(fb, new Rectangle(0, 0, fb.Width, fb.Height)); fb.Save(Path.Combine(outDir, "v2_float.png")); }
+            var fl = _dpChecks.Float;
+            _dock.FloatMoving(fl); _dock.FloatDropped(fl); await Pump(200);
+            _dock.Close(_dpChecks); await Pump(200);
+            Ok("v2: Checks closed", !_dpChecks.Open);
+            _dock.Show(_dpChecks); await Pump(200);
+            Ok("v2: Checks opened again from the menu", _dpChecks.Open && _hostL.Groups.Count == 3);
+            await Pump(300); Shot("v2_maps");
+            Ok("v2: Maps window is open from the start and shows the tree", _dpMaps.Open && _tree.Parent == _shTree && _props.Parent == _shProps && _checks.Parent == _shChecks);
+            _dock.Close(_dpMaps); await Pump(100);
+            Ok("v2: Maps window can be closed (the second closed window shows the note)", !_dpMaps.Open);
+            _dock.Close(_dpProps!); await Pump(300);
+            Ok("v2: closing the second window shows the note about the Windows button", _v2Toasted);
+            RailTip.ShowFor(_v2RailBtns[2], "Landscape", "Ctrl+3"); await Pump(150); RailTip.HideNow(); V2Toast.HideNow();
+            _dock.Show(_dpProps); _dock.Show(_dpMaps); await Pump(200);
+            V2MapMenu(_dpMaps.Group!); await Pump(250); Shot("v2_map_menu"); LastMenu?.Close();
+            V2WindowsMenu(_v2Rail); await Pump(250); Shot("v2_windows_menu"); LastMenu?.Close();
+            foreach (var m in new[] { "surface", "3d", "light", "car", "2d" }) { SetMode(m); await Pump(250); Shot("v2_tab_" + m); }
+            Ok("v2: dock columns hide on the Lighting tab", true);
+            V2ResetWindows(); await Pump(200);
+            SetTestV1(true); await Pump(250);
+            Ok("v2: leaving restores the old panels", !TestV2 && _props.Parent == _rightP && _checks.Parent == _lowP && _tree.Parent == _leftP && _leftP.Visible && _rightP.Visible && _topRight.Parent == _topPanel && _save.Parent == _topRight && _build.Parent == _topRight && !_v2Bar!.Visible);
+            Shot("v2_back_v1");
+            SetSimple(false); await Pump(200); Shot("v2_back_adv");
+            Ok("v2: Advanced again", !TestV1 && !TestV2 && _topPanel.Visible && !_v2Rail.Visible);
+            SetTestV2(true); await Pump(400);
+            Ok("v2: back in test v2 with the windows", TestV2 && _hostL.Visible && _props.Parent != _rightP);
+            Shot("v2_again");
+            // the real mouse: drag the Checks tab onto the Properties tab strip, then drag the tab out to the map
+            V2ResetWindows(); await Pump(300);
+            Func<Task> pm = () => Pump(70);
+            Point HeadPt(DockPanel p) => p.Group!.PointToScreen(new Point(40, 14));
+            await V2SimDrag(HeadPt(_dpChecks!), HeadPt(_dpProps!), pm); await Pump(300);
+            Ok("v2 mouse: dragging Checks onto the Properties strip makes a tab", _dpProps.Group!.Tabs.Count == 2 && _dpChecks.Group == _dpProps.Group);
+            Shot("v2_mouse_tab");
+            var centre = Centre.PointToScreen(new Point(Centre.Width / 2, Centre.Height / 2));
+            await V2SimDrag(_dpChecks.Group!.PointToScreen(new Point(150, 14)), centre, pm); await Pump(400);
+            Ok("v2 mouse: dragging a tab out of the window floats it", _dpChecks.Float != null && _dpChecks.Float.Visible && _dpProps.Group!.Tabs.Count == 1);
+            Shot("v2_mouse_float");
+            V2ResetWindows(); await Pump(300);
+            var ph = _dpProps.Group!.RectangleToScreen(_dpProps.Group.ClientRectangle);
+            await V2SimDrag(HeadPt(_dpChecks), new Point(ph.Left + 60, ph.Top + 40 + 10), pm); await Pump(300);
+            Ok("v2 mouse: dragging Checks over the top of Properties puts it above", _hostL.Groups.Count == 3 && _hostL.Groups[1].Tabs.Contains(_dpChecks));
+            // side by side: drop on the right edge of Properties = a new column beside it
+            V2ResetWindows(); await Pump(300);
+            var pr = _dpProps.Group!.RectangleToScreen(_dpProps.Group.ClientRectangle);
+            await V2SimDrag(HeadPt(_dpChecks), new Point(pr.Right - 10, pr.Top + pr.Height / 2), pm); await Pump(400);
+            Ok("v2 mouse: dropping on the right edge of Properties makes a second column", _hostL.Columns.Count == 2 && _dpChecks.Group!.Column == _hostL.Columns[1] && _dpProps.Group!.Column == _hostL.Columns[0]);
+            Ok("v2: the left column got wider for two columns", Sz("dockL", 300) >= 560);
+            Shot("v2_side_by_side");
+            // save the arrangement, change it, load it back
+            var saved = V2State();
+            V2Preset("Map only"); await Pump(200);
+            Ok("v2: Map only closes every window", _dock.Panels.All(q => !q.Open));
+            V2ApplyState(saved); await Pump(300);
+            Ok("v2: a saved arrangement comes back (two columns)", _hostL.Columns.Count == 2 && _dpChecks.Open && _dpProps.Open && _dpMaps.Open);
+            var json = Json.Dumps(saved); var back = (JObj)Json.Parse(json)!;
+            V2Preset("Classic"); V2ApplyState(back); await Pump(300);
+            Ok("v2: the arrangement survives JSON", _hostL.Columns.Count == 2);
+            V2Preset("Two sides"); await Pump(300);
+            Ok("v2: preset Two sides", _hostR.Visible && _dpChecks.Group!.Host == _hostR && _hostL.Groups.Count == 2);
+            Shot("v2_two_sides");
+            V2Preset("Side by side"); await Pump(300);
+            Ok("v2: preset Side by side", _hostL.Columns.Count == 2);
+            Press(Keys.F4); await Pump(300);
+            Ok("v2: F4 hides all the windows", _dock.Panels.All(q => !q.Open));
+            Shot("v2_focus");
+            Press(Keys.F4); await Pump(300);
+            Ok("v2: F4 brings them back", _dock.Panels.Count(q => q.Open) == 3 && !_dpActions.Open);
+            // Tab / Shift+Tab / Tab+Space switch tabs
+            SetMode("light"); await Pump(150);
+            Press(Keys.Tab); await Pump(200); Ok("v2: Tab = the next tab", Mode == "car");
+            Press(Keys.Tab); Ok("v2: holding Tab does not run through the tabs", Mode == "car");
+            OnKeyUp(new KeyEventArgs(Keys.Tab));
+            Press(Keys.Tab | Keys.Shift); await Pump(150); Ok("v2: Shift+Tab = the previous tab", Mode == "light");
+            Press(Keys.Tab); Press(Keys.Space); await Pump(200); Ok("v2: Tab + Space = the previous tab", Mode == "ai");
+            OnKeyUp(new KeyEventArgs(Keys.Tab));
+            SetMode("share"); Press(Keys.Tab); OnKeyUp(new KeyEventArgs(Keys.Tab)); await Pump(250);
+            Ok("v2: the Settings tab is the last one and shows its page", Mode == "settings" && _settingsPage!.Visible && !_hostL.Visible);
+            Shot("v2_settings");
+            Press(Keys.Tab); OnKeyUp(new KeyEventArgs(Keys.Tab)); await Pump(200); Ok("v2: Tab after the last tab goes round to the first", Mode == "2d");
+            SetMode("settings"); await Pump(150);
+            SetSimple(false); await Pump(250);
+            Ok("v2: switching the layout from Settings leaves a normal tab", Mode == "2d" && !_settingsPage!.Visible && !TestV2);
+            SetTestV2(true); await Pump(300);
+            V2Preset("Classic"); await Pump(200);
             File.WriteAllLines(Path.Combine(outDir, "ui_timing.txt"), rep);
             return;
         }

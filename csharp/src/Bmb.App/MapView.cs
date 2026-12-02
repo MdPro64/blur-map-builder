@@ -19,7 +19,8 @@ public sealed partial class MapView
     sealed class NetDraft { public string Kind = ""; public double FromM; public List<JObj> Points = new(); }
     NetDraft? _draft;
     bool _lapSnap, _startHover;
-    public event Action? Edited;                     // the document changed (full refresh of the panels)
+    public bool V1; public string V1Hint = "", V1Tail = "";      // "test v1" layout: hint strip on the canvas
+    public event Action? Edited;                   // the document changed (full refresh of the panels)
     public event Action? Selected;                   // only the selection changed
     public event Action<string, Color?>? Say;
 
@@ -237,9 +238,19 @@ public sealed partial class MapView
         if (Mode == "land") LandRing();
         MeasureDraw(labels);
         WallDraftDraw();
+        if (V1 && (Mode is "2d" or "surface" or "ai")) _top.Rect(0, G.Height - 28, G.Width, G.Height, new Rgba(0.03f, 0.07f, 0.12f, 0.86f));      // "test v1": a hint strip along the bottom
         Flush();
         foreach (var (x, y, s, c) in labels) G.Text(x, y, s, c);
-        G.Text(10, 18, $"{D.Loc.Str("name")}  >  {D.Map.Str("name")}      F1 = all keys      grid = {step:0} m", Rgba.Hex("#7f8a96"));
+        if (V1 && (Mode is "2d" or "surface" or "ai"))
+        {
+            G.Text(12, 20, $"{D.Loc.Str("name")}  >  {D.Map.Str("name")}", Rgba.Hex("#b4c4d6"));
+            string gr = Lang.T($"grid {step:0} m"); float gx = G.Width - 14 - gr.Length * 6.5f;
+            G.Text(12, G.Height - 10, V1Hint, Rgba.Hex("#d8e4f0"));
+            float hx = 12 + V1Hint.Length * 6.2f + 24;
+            if (hx + V1Tail.Length * 6.2f < gx - 16) G.Text(hx, G.Height - 10, V1Tail, Rgba.Hex("#7f8a96"));
+            G.Text(gx, G.Height - 10, gr, Rgba.Hex("#7f8a96"));
+        }
+        else G.Text(10, 18, $"{D.Loc.Str("name")}  >  {D.Map.Str("name")}      F1 = all keys      grid = {step:0} m", Rgba.Hex("#7f8a96"));
     }
 
     void Flush() { _tri.Draw(GL.TRIANGLES); _top.Draw(GL.TRIANGLES); }

@@ -60,6 +60,8 @@ public sealed class CarPanel : Panel
     // the body handles: index 100 = move (up / forward), 101 = size
     const int BodyHandle = 100, SizeHandle = 101;
     double[]? _bodyLo, _bodyHi; double _dUp, _dFwd, _kSize = 1;
+    double[]? _dimLo, _dimHi;                  // the whole car's box (body + wheels), in metres: the scale reference
+    bool _showScale = true;
     CarUi.Parts? _parts; string _partsKey = "";
     int _job;
     const int RowH = 46;
@@ -161,6 +163,19 @@ public sealed class CarPanel : Panel
         _fitBox.Controls.Add(fBody); _fitBox.Controls.Add(fWheels); _fitBox.Controls.Add(fBtns);
         _fitBox.Controls.Add(Hint("Or drag in the preview: the wheels (width / length), the dot on top of the body (move), the dot on its nose (size). Right-drag moves the view, the wheel zooms."));
         model.Controls.Add(_fitBox);
+
+        // 1b. your own wheels (.glb): the tyre and the rim ring are yours, the game's materials are kept
+        var wheelC = Card("🛞  CUSTOM WHEELS  - beta, still under work", "Your own wheels (.glb) instead of the game's. They turn and steer like the game's.");
+        var wbRow = CardRow(wheelC);
+        wbRow.Controls.Add(Look.Tip(Theme.Btn("⇩ Wheel for all four (.glb)", () => ImportWheel("all"), Theme.Blue), "One 3D wheel (.glb) for all four wheels. Make it a single wheel, round, lying like on the car; its size follows the game wheel set in 'Wheels' above"));
+        wbRow.Controls.Add(Look.Tip(Theme.Btn("⇩ Front wheel (.glb)", () => ImportWheel("front")), "A wheel for the two front wheels"));
+        wbRow.Controls.Add(Look.Tip(Theme.Btn("⇩ Rear wheel (.glb)", () => ImportWheel("rear")), "A wheel for the two rear wheels (the front ones keep theirs)"));
+        wbRow.Controls.Add(Look.Tip(Theme.Btn("↺ Game wheels", GameWheels), "Back to the game's wheels (your wheel .glb is not used)"));
+        _wheelBox.Controls.Add(WheelRow("Front", false));
+        _wheelBox.Controls.Add(_wheelRowR = WheelRow("Rear", true));
+        _wheelBox.Controls.Add(Hint("Only the shape is yours: the tyre and the rim keep the game's materials (a picture in the .glb is not used). Name the tyre's material 'tyre' (or 'rubber') in your .glb so it is split from the rim; else the outer ring counts as the tyre."));
+        wheelC.Controls.Add(_wheelBox);
+        _wheelNote.Margin = new Padding(0, 4, 0, 0); wheelC.Controls.Add(_wheelNote); _wideIn.Add(_wheelNote);
 
         // 2. the look: paint, logo, icons
         var lookC = Card("🎨  LOOK", "Paint, maker logo and the icons the menus show");
@@ -281,6 +296,8 @@ public sealed class CarPanel : Panel
         Cam("⬒ Top", "Look down on the car", 0, -1.5);
         Cam("◧ Side", "The car from its side", Math.PI / 2, -0.08);
         Cam("◉ Front", "The car from the front", 0, -0.12);
+        var scaleBtn = Theme.Toggle("📏 Scale", v => { _showScale = v; _view.Invalidate(); }); scaleBtn.Checked = true;
+        cams.Controls.Add(Look.Tip(scaleBtn, "Shows how big the car is in game: its length, width and height, and a person 1.78 m tall next to it"));
         _orbitBtn = Look.Tip(Theme.Btn("⟳ Orbit", OrbitToggle), "Turn around the car by itself (press again to stop)");
         cams.Controls.Add(_orbitBtn);
         cams.Controls.Add(Look.Tip(Theme.Btn("＋", () => ZoomBy(1.25, null)), "Zoom in (or the mouse wheel on the car)"));
@@ -318,7 +335,7 @@ public sealed class CarPanel : Panel
             if (_wheelDrag >= 0) { WheelDragDone(); return; }
             _dragging = false; Draw(true);
         };
-        _view.Paint += (_, e) => { WheelHandles(e.Graphics); FlameHandles(e.Graphics); };
+        _view.Paint += (_, e) => { ScaleRef(e.Graphics); WheelHandles(e.Graphics); FlameHandles(e.Graphics); };
         _view.Resize += (_, _) => Draw(true);
         var right = new Panel { Dock = DockStyle.Fill, BackColor = Theme.Bg };
         var vs = f.PanelSash(DockStyle.Right, "car_view_side", _viewBox, 460);
@@ -351,6 +368,11 @@ public sealed class CarPanel : Panel
     }
     readonly FlowLayoutPanel _fitBox = new() { AutoSize = true, FlowDirection = FlowDirection.TopDown, WrapContents = false, Margin = new Padding(0, 4, 0, 0), Visible = false };
     readonly Dictionary<string, Label> _fitVals = new();
+    readonly FlowLayoutPanel _wheelBox = new() { AutoSize = true, FlowDirection = FlowDirection.TopDown, WrapContents = false, Margin = new Padding(0, 4, 0, 0), Visible = false };
+    readonly Label _wheelNote = new() { AutoSize = true, ForeColor = Theme.Good, UseMnemonic = false };
+    readonly Label[] _wheelSize = { new(), new() };
+    readonly Button[] _wheelTurn = new Button[2], _wheelFlip = new Button[2];
+    Control _wheelRowR = null!;
     readonly Label _line = new() { AutoSize = false, Height = 1, Width = 600, BackColor = Theme.Glass, Margin = new Padding(0, 6, 0, 8) };
     readonly Label _glbNote = new() { AutoSize = true, ForeColor = Theme.Good, UseMnemonic = false };
     CheckBox _clearGlass = null!, _paintBody = null!;
@@ -380,6 +402,95 @@ public sealed class CarPanel : Panel
     static Label RowTitle(string t) => new() { Text = t, AutoSize = false, Width = 72, Height = 34, TextAlign = ContentAlignment.MiddleLeft, ForeColor = Theme.Text, Font = Theme.Bold };
 
     Label Hint(string t) { var l = new Label { Text = t, AutoSize = true, ForeColor = Muted, Margin = new Padding(0, 4, 0, 0) }; _wideIn.Add(l); return l; }
+
+    /// one line of custom wheel fit: size − / + , turn, flip (rear = the rear wheels' own fit, shown when they have their own .glb)
+    Control WheelRow(string title, bool rear)
+    {
+        int i = rear ? 1 : 0;
+        var r = Row2(); r.Controls.Add(RowTitle(title));
+        var p = new FlowLayoutPanel { AutoSize = true, WrapContents = false, BackColor = Theme.Panel2, Padding = new Padding(6, 1, 2, 1), Margin = new Padding(0, 2, 6, 2) };
+        p.Controls.Add(new Label { Text = "Size", AutoSize = false, Width = 40, Height = 32, TextAlign = ContentAlignment.MiddleLeft, ForeColor = Muted, Margin = new Padding(0, 1, 0, 0) });
+        var minus = Theme.Btn("−", () => WheelFit(rear, "size", -0.05)); minus.Margin = new Padding(1, 3, 1, 3);
+        var v = _wheelSize[i]; v.AutoSize = false; v.Width = 52; v.Height = 30; v.TextAlign = ContentAlignment.MiddleCenter; v.ForeColor = Theme.Orange; v.Font = Theme.Bold; v.Margin = new Padding(0, 2, 0, 0);
+        var plus = Theme.Btn("+", () => WheelFit(rear, "size", 0.05)); plus.Margin = new Padding(1, 3, 1, 3);
+        Look.Tip(minus, "Smaller wheel"); Look.Tip(plus, "Bigger wheel (x1.00 = as big as the game wheel set in 'Wheels')");
+        p.Controls.Add(minus); p.Controls.Add(v); p.Controls.Add(plus);
+        r.Controls.Add(p);
+        _wheelTurn[i] = Look.Tip(Theme.Btn("↻ Turn", () => WheelFit(rear, "turn", 1)), "The wheel comes in lying wrong (its axle is not across the car)? Press to try another direction as the axle");
+        _wheelFlip[i] = Look.Tip(Theme.Btn("⇄ Flip", () => WheelFit(rear, "flip", 0)), "Swap the wheel's inside and outside (the rim's face should look out of the car)");
+        r.Controls.Add(_wheelTurn[i]); r.Controls.Add(_wheelFlip[i]);
+        return r;
+    }
+
+    /// size / turn / flip of the front wheels (or the rear's own, when it has its own .glb)
+    void WheelFit(bool rear, string key, double d)
+    {
+        var c = Car();
+        if (c == null) return;
+        string fk = rear && c.Truthy("wheel_glb_r") ? "wheel_fit_r" : "wheel_fit";
+        var q = c.Obj(fk) != null ? Share.Copy(c.Obj(fk)!) : new JObj();
+        if (key == "size") q["size"] = Py.RoundN(Math.Max(CarWheels.MinSize, Math.Min(CarWheels.MaxSize, CarWheels.SizeOf(q) + d)), 3);
+        else if (key == "turn") q["turn"] = Py.Mod(q.Int("turn") + 1, 3);
+        else q["flip"] = !q.Truthy("flip");
+        Edit(x => x[fk] = q);
+        Load2();
+    }
+
+    void GameWheels()
+    {
+        var c = Car();
+        if (c == null || !CarWheels.Wanted(c)) return;
+        Edit(q => { q["wheel_glb"] = null; q["wheel_glb_r"] = null; q["wheel_fit"] = null; q["wheel_fit_r"] = null; });
+        Load2();
+        _f.Say("The car uses the game's wheels again", Theme.Good);
+    }
+
+    /// import a wheel .glb: which = all (front + rear), front, rear
+    void ImportWheel(string which)
+    {
+        if (Car() == null) return;
+        string? path = _f.PickFile("Car wheel (.glb)", "glTF binary|*.glb");
+        if (path == null) return;
+        WheelShape sh;
+        try { sh = CarWheels.Shape(path, new JObj()); }
+        catch (Exception e) when (e is not OutOfMemoryException) { _f.Say("This .glb can't be used: " + e.Message); return; }
+        string folder = Path.Combine(Paths.Tracks, "cars");
+        Directory.CreateDirectory(folder);
+        string name = Path.GetFileName(path), dst = Path.Combine(folder, name);
+        if (!string.Equals(Path.GetFullPath(path), Path.GetFullPath(dst), StringComparison.OrdinalIgnoreCase)) File.Copy(path, dst, true);
+        Edit(q =>
+        {
+            if (which != "rear") { q["wheel_glb"] = name; q["wheel_fit"] = null; }
+            if (which == "all") { q["wheel_glb_r"] = null; q["wheel_fit_r"] = null; }
+            if (which == "rear") { q["wheel_glb_r"] = name; q["wheel_fit_r"] = null; }
+        });
+        Load2();
+        string msg = $"Wheel imported: {name} ({sh.TyreTris} tyre + {sh.RimTris} rim triangles, tyre / rim split {sh.Split})";
+        if (sh.TyreTris == 0) msg += " - NO tyre found: name its tyre material 'tyre', or the outer ring is taken";
+        _f.Say(msg, sh.TyreTris == 0 ? Theme.Bad : Theme.Good);
+        var car = Share.Copy(Car()!);
+        Task.Run(() => { try { return CarUi.WheelsCheck(car); } catch (Exception e) when (e is not OutOfMemoryException) { return "can't check: " + e.Message; } })
+            .ContinueWith(t =>
+            {
+                if (IsDisposed || t.Result == null) return;
+                _wheelNote.Text = "⚠ " + t.Result; _wheelNote.ForeColor = Theme.Bad;
+            }, TaskScheduler.FromCurrentSynchronizationContext());
+    }
+
+    void ShowWheels(JObj c)
+    {
+        bool on = CarWheels.Wanted(c), own = c.Truthy("wheel_glb_r");
+        _wheelBox.Visible = on; _wheelRowR.Visible = own;
+        _wheelNote.ForeColor = Theme.Good;
+        _wheelNote.Text = !on ? "" : own ? $"✔ front: {CarWheels.FrontFile(c)}   rear: {c.Str("wheel_glb_r")}" : $"✔ your wheels: {CarWheels.FrontFile(c)} (front and rear)";
+        for (int i = 0; i < 2; i++)
+        {
+            var q = CarWheels.FitOf(c, i == 1);
+            _wheelSize[i].Text = "x" + CarWheels.SizeOf(q).ToString("0.00");
+            _wheelTurn[i].Text = $"↻ Turn ({q.Int("turn") % 3})";
+            _wheelFlip[i].Text = q.Truthy("flip") ? "⇄ Flip (on)" : "⇄ Flip";
+        }
+    }
 
     /// one fit number: its name, − , the number now, +
     Control Stepper(string label, string key, double step)
@@ -829,6 +940,7 @@ public sealed class CarPanel : Panel
         for (int i = 0; i < 2; i++) _paint[i].BackColor = ColorTranslator.FromHtml((string)c.Arr("paint")![i]!);
         ShowMini(c);
         ShowLogo(c);
+        ShowWheels(c);
         ShowFlames();
         _loading = false;
         ShowStats();
@@ -1135,7 +1247,7 @@ public sealed class CarPanel : Panel
         if (c == null || !Visible) { _view.Image = null; return; }
         int w = _view.Width, h = _view.Height;
         if (w < 50 || h < 50) return;
-        string key = Json.Dumps(new List<object?> { c["base"], c["wheels"], c["body_glb"], c["glb_fit"], c["clear_glass"], c["paint_body"] }, -1);
+        string key = Json.Dumps(new List<object?> { c["base"], c["wheels"], c["body_glb"], c["glb_fit"], c["clear_glass"], c["paint_body"], c["wheel_glb"], c["wheel_glb_r"], c["wheel_fit"], c["wheel_fit_r"] }, -1);
         var col = ColorTranslator.FromHtml((string)c.Arr("paint")![0]!);
         byte[] paint = { col.R, col.G, col.B };
         int job = ++_job, size = Math.Max(60, Math.Min(w, h)); double yaw = _yaw, pitch = _pitch, zoom = _zoom, panX = _panX, panY = _panY;
@@ -1162,6 +1274,13 @@ public sealed class CarPanel : Panel
                     _viewInfo = info; _wheelsAt = parts != null ? CarUi.Wheels(parts) : new();
                     ShowFlames();
                     _bodyLo = _bodyHi = null;
+                    _dimLo = _dimHi = null;
+                    if (parts != null)
+                    {
+                        var lo = new[] { 1e30, 1e30, 1e30 }; var hi = new[] { -1e30, -1e30, -1e30 };
+                        foreach (var arr in parts.Kinds.Values) for (int i = 0; i + 2 < arr.Length; i++) { lo[i % 3] = Math.Min(lo[i % 3], arr[i]); hi[i % 3] = Math.Max(hi[i % 3], arr[i]); }
+                        if (lo[0] < hi[0]) { _dimLo = lo; _dimHi = hi; }
+                    }
                     if (parts != null && parts.Kinds.TryGetValue("glb", out var gt) && gt.Length >= 3)
                     {
                         _bodyLo = new double[] { 1e30, 1e30, 1e30 }; _bodyHi = new double[] { -1e30, -1e30, -1e30 };
@@ -1344,6 +1463,62 @@ public sealed class CarPanel : Panel
             using (var fill = new SolidBrush(Color.FromArgb(255, 255, 110, 30))) g.FillEllipse(fill, at.X - 5, at.Y - 5, 10, 10);
             using (var ring = new Pen(i == _flameDrag ? Color.FromArgb(255, 255, 230, 120) : Color.White, 1.5f)) g.DrawEllipse(ring, at.X - 5, at.Y - 5, 10, 10);
         }
+    }
+
+    // ---- the scale reference: the car's size in game (metres) and a person next to it
+    void ScaleRef(Graphics g)
+    {
+        if (!_showScale || _viewInfo == null || _view.Image == null || _dimLo == null || _dimHi == null) return;
+        var lo = _dimLo; var hi = _dimHi;
+        double wid = hi[0] - lo[0], hgt = hi[1] - lo[1], len = hi[2] - lo[2];
+        if (len < 0.5 || wid < 0.3) return;
+        g.SmoothingMode = System.Drawing.Drawing2D.SmoothingMode.AntiAlias;
+        var ink = Color.FromArgb(200, 255, 210, 59);
+        using var pen = new Pen(Color.FromArgb(170, 255, 210, 59), 1.3f);
+        using var font = new Font("Segoe UI Semibold", 8.5f);
+        using var txt = new SolidBrush(Color.FromArgb(245, 255, 226, 120));
+        using var back = new SolidBrush(Color.FromArgb(150, 8, 14, 24));
+        void Line(PointF a, PointF b, string label, float dx, float dy)
+        {
+            g.DrawLine(pen, a, b);
+            float tx = 0, ty = 0;
+            var d = new PointF(b.X - a.X, b.Y - a.Y); float l = MathF.Sqrt(d.X * d.X + d.Y * d.Y);
+            if (l > 1) { tx = -d.Y / l * 5; ty = d.X / l * 5; g.DrawLine(pen, a.X - tx, a.Y - ty, a.X + tx, a.Y + ty); g.DrawLine(pen, b.X - tx, b.Y - ty, b.X + tx, b.Y + ty); }
+            var m = new PointF((a.X + b.X) / 2 + dx, (a.Y + b.Y) / 2 + dy);
+            var sz = g.MeasureString(label, font);
+            g.FillRectangle(back, m.X - sz.Width / 2 - 2, m.Y - sz.Height / 2, sz.Width + 4, sz.Height);
+            g.DrawString(label, font, txt, m.X - sz.Width / 2, m.Y - sz.Height / 2);
+        }
+        // length along the ground at one side, width across the front, height at the back corner
+        double zc = (lo[2] + hi[2]) / 2;
+        Line(ViewPoint(lo[0] - 0.35, lo[1], lo[2]), ViewPoint(lo[0] - 0.35, lo[1], hi[2]), $"{len:0.00} m", 0, 12);
+        Line(ViewPoint(lo[0], lo[1], hi[2] + 0.35), ViewPoint(hi[0], lo[1], hi[2] + 0.35), $"{wid:0.00} m", 0, 12);
+        Line(ViewPoint(hi[0] + 0.3, lo[1], lo[2] - 0.2), ViewPoint(hi[0] + 0.3, hi[1], lo[2] - 0.2), $"{hgt:0.00} m", 22, 0);
+        // a person (1.78 m) standing beside the car, drawn flat towards the viewer
+        var feet = ViewPoint(hi[0] + 1.1, lo[1], zc);
+        var up1 = ViewPoint(hi[0] + 1.1, lo[1] + 1, zc);
+        float pm = MathF.Abs(up1.Y - feet.Y);                     // pixels for one metre up
+        float px1 = MathF.Abs(ViewPoint(hi[0] + 2.1, lo[1], zc).X - feet.X);       // and one metre sideways
+        using var body = new Pen(Color.FromArgb(190, 210, 225, 240), Math.Max(2f, 0.13f * Math.Max(pm, px1))) { StartCap = System.Drawing.Drawing2D.LineCap.Round, EndCap = System.Drawing.Drawing2D.LineCap.Round };
+        using var head = new SolidBrush(Color.FromArgb(200, 210, 225, 240));
+        if (pm > 0.35f * px1 && pm > 10)
+        {
+            PointF P(float rx, float h) => new(feet.X + rx * pm, feet.Y - h * pm);
+            g.DrawLine(body, P(-0.12f, 0), P(-0.08f, 0.9f)); g.DrawLine(body, P(0.12f, 0), P(0.08f, 0.9f));         // legs
+            g.DrawLine(body, P(0, 0.9f), P(0, 1.45f));                                                               // body
+            g.DrawLine(body, P(-0.26f, 0.85f), P(-0.22f, 1.4f)); g.DrawLine(body, P(0.26f, 0.85f), P(0.22f, 1.4f)); // arms
+            float r = 0.11f * pm; var hp = P(0, 1.66f); g.FillEllipse(head, hp.X - r, hp.Y - r, 2 * r, 2 * r);
+            var tag = "1.78 m"; var sz = g.MeasureString(tag, font);
+            g.FillRectangle(back, feet.X - sz.Width / 2 - 2, feet.Y + 3, sz.Width + 4, sz.Height); g.DrawString(tag, font, txt, feet.X - sz.Width / 2, feet.Y + 3);
+        }
+        else
+        {
+            float r = 0.22f * Math.Max(px1, 6);                      // seen from above: shoulders
+            g.FillEllipse(head, feet.X - r, feet.Y - r * 0.6f, 2 * r, 1.2f * r);
+        }
+        var sum = Lang.T($"{len:0.00} m long  ·  {wid:0.00} m wide  ·  {hgt:0.00} m high");
+        var s2 = g.MeasureString(sum, font);
+        g.FillRectangle(back, 6, 6, s2.Width + 8, s2.Height + 2); g.DrawString(sum, font, txt, 10, 7);
     }
 
     // ---- wheel handles: only for an imported body (its fit moves the wheels)

@@ -146,6 +146,63 @@ switch (cmd)
         foreach (var e in pk.Files) Console.WriteLine($"{e.Name}	{e.Size}	{(e.Offset == Pak.NoData ? "nodata" : "")}");
         break;
     }
+    case "ambwav":          // ambwav GAME ID OUT.wav [N]: one recording of a placeable sound as a WAV (look only)
+    {
+        Paths.Init(args[1]);
+        var inf = AmbSound.Of(args[2]);
+        Console.WriteLine(inf == null ? "no bank" : $"{inf.Bank}: " + string.Join(", ", inf.Waves.Select(w => $"{w.Name} {w.Seconds:0.0}s")));
+        var wv = AmbSound.Wav(args[2], args.Length > 4 ? int.Parse(args[4]) : 0);
+        if (wv != null) { File.WriteAllBytes(args[3], wv); Console.WriteLine($"{wv.Length} bytes -> {args[3]}"); }
+        break;
+    }
+    case "ambown":          // ambown GAME ID SOUND.wav OUTDIR [once]: the own-sound copy of a placed sound made in memory + checked (look only; writes only into OUTDIR)
+    {
+        string od = args[4];
+        Paths.Init(args[1], Path.Combine(od, "maps"));
+        string own = OwnSound.Import(args[3]);
+        var snd = new JObj { ["id"] = args[2], ["own"] = own, ["x"] = 0.0, ["y"] = 0.0, ["z"] = 0.0 };
+        if (args.Length > 5) snd["own_once"] = true;
+        var map = new JObj { ["sounds"] = new List<object?> { snd } };
+        var wld = new JObj { ["locations"] = new List<object?> { new JObj { ["maps"] = new List<object?> { map } } } };
+        EmitterSound.Prepare(wld, Console.WriteLine);
+        Console.WriteLine($"proxy {Emitters.Sound(args[2])!.Uid:X8} -> {EmitterSound.ProxyUid(snd, Emitters.Sound(args[2])!.Uid):X8}");
+        var fl = new Dictionary<string, byte[]>();
+        EmitterSound.AddTables(fl, Console.WriteLine);
+        using var rpk = new Pak(Paths.RootOriginal);
+        Console.WriteLine("aliases: " + string.Join(" ", EmitterSound.Aliases().Select(a => a.Key)));
+        Directory.CreateDirectory(od);
+        foreach (var kv in EmitterSound.Files(rpk, new List<KeyValuePair<string, byte[]>>(), Console.WriteLine))
+        {
+            Console.WriteLine($"file {kv.Key} {kv.Value.Length} bytes");
+            File.WriteAllBytes(Path.Combine(od, kv.Key.TrimStart('\\').Replace('\\', '_')), kv.Value);
+            if (kv.Key.EndsWith(".baf") && kv.Key.StartsWith("\\z"))
+            {
+                var nb = SoundBank.Read(kv.Value);
+                foreach (var w in nb.Waves) { var x = nb.Decode(w); Console.WriteLine($"   {w.Name} {w.Samples} samples fmt {w.Format} ch {w.Channels} decoded {(x == null ? "null" : x.Length + " rms " + Math.Sqrt(x.Select(v => (double)v * v).Average()).ToString("0.000"))}"); }
+            }
+            if (kv.Key.EndsWith(".wbl")) Console.WriteLine("   wbl tail: " + System.Text.Encoding.Latin1.GetString(kv.Value).TrimEnd().Split('\n').Last().Trim());
+        }
+        foreach (var n in new[] { "audio.bin", "audioentities.bin" }) { File.WriteAllBytes(Path.Combine(od, n), fl["gamedata/xt/" + n]); Console.WriteLine($"{n} {fl["gamedata/xt/" + n].Length} bytes"); }
+        var k2 = new Kslf(fl["gamedata/xt/audio.bin"]);
+        uint np = EmitterSound.ProxyUid(snd, 0);
+        Console.WriteLine($"new proxy found in audio.bin: object {k2.ObjOf(np)}");
+        break;
+    }
+    case "ambcmp":          // ambcmp ENTITIES.bin AUDIO.bin NAME1 NAME2: the entity of two names written out (look only)
+    {
+        var ke = new Kslf(File.ReadAllBytes(args[1]));
+        foreach (var nm in new[] { args[3], args[4] })
+            foreach (var o in ke.Objects)
+                if (o.Blocks[0].Name == "AudioEntityDef" && ke.Top(o).TryGetValue("name", out var nn) && nn as string == nm) Console.WriteLine(nm + ": " + Json.Dumps(ke.Top(o), 1));
+        break;
+    }
+    case "ambprobe":        // ambprobe GAME: each placeable sound (Sounds sub-tab): entity, its .dat files, the banks + sounds they name (look only)
+    {
+        Paths.Init(args[1]);
+        using var rp = new Pak(Paths.RootOriginal);
+        foreach (var l in CarSoundPreview.AmbProbe(rp)) Console.WriteLine(l);
+        break;
+    }
     case "bankwaves":       // bankwaves GAME CAR...: each car's engine sound bank: every sound's name, format, length (look only)
     {
         Paths.Init(args[1]);
@@ -478,6 +535,123 @@ switch (cmd)
         }
         foreach (var (w, q) in why.OrderByDescending(q => q.Value).Take(24)) Console.WriteLine($"{q,5} {w}");
         Console.WriteLine($"{n} pairs, {less} use a less detailed tyre, {bad} not complete");
+        break;
+    }
+    case "wheelsum":        // wheelsum GAME: one hash over every game car's wheels on each body car (proves a change leaves the old output the same)
+    {
+        Paths.Init(args[1]);
+        using var root = new Pak(Paths.RootOriginal);
+        var sha = System.Security.Cryptography.SHA256.Create();
+        var all = new List<byte>();
+        foreach (var bas in CarGlb.GlbBody.Distinct())
+        {
+            var orig = CarModel.ModelBytes(root, CarModel.ModelPath(bas));
+            foreach (var c in CarsData.Cars().Where(c => c.Pick && c.Name != bas))
+            {
+                var d = (byte[])orig.Clone(); string msg = "";
+                int k = CarGlb.SwapWheels(d, orig, root, c.Name, s => msg += s + " | ");
+                all.AddRange(sha.ComputeHash(d)); all.AddRange(System.Text.Encoding.UTF8.GetBytes(msg + k));
+            }
+        }
+        Console.WriteLine(Convert.ToHexString(sha.ComputeHash(all.ToArray())));
+        break;
+    }
+    case "wheelinfo":       // wheelinfo GAME CAR: tyre / alloyrim rows of a car model per corner: room, stream layout, local centre
+    {
+        Paths.Init(args[1]);
+        using var root = new Pak(Paths.RootOriginal);
+        Console.WriteLine(CarGlb.WheelInfo(CarModel.ModelBytes(root, CarModel.ModelPath(args[2]))));
+        break;
+    }
+    case "mkwheel":         // mkwheel OUT.glb [SEGMENTS] [NAMED]: a test wheel (tyre torus + dished rim disc, axle = glTF z); NAMED = 1: materials called tyre / alloy, else one material
+    {
+        int seg = args.Length > 3 ? int.Parse(args[3]) : 32; bool named = args.Length <= 4 || args[4] == "1";
+        var P1 = new List<float>(); var N1 = new List<float>(); var I1 = new List<ushort>();
+        for (int i = 0; i < seg; i++)
+            for (int j = 0; j < 8; j++)
+            {
+                double a1 = 2 * Math.PI * i / seg, b1 = 2 * Math.PI * j / 8, rr = 0.32 + 0.08 * Math.Cos(b1);
+                P1.AddRange(new[] { (float)(rr * Math.Cos(a1)), (float)(rr * Math.Sin(a1)), (float)(0.08 * Math.Sin(b1)) });
+                N1.AddRange(new[] { (float)(Math.Cos(b1) * Math.Cos(a1)), (float)(Math.Cos(b1) * Math.Sin(a1)), (float)Math.Sin(b1) });
+            }
+        for (int i = 0; i < seg; i++)
+            for (int j = 0; j < 8; j++)
+            {
+                int a2 = i * 8 + j, b2 = i * 8 + (j + 1) % 8, c2 = (i + 1) % seg * 8 + j, d2 = (i + 1) % seg * 8 + (j + 1) % 8;
+                I1.AddRange(new[] { (ushort)a2, (ushort)c2, (ushort)b2, (ushort)b2, (ushort)c2, (ushort)d2 });
+            }
+        var P2 = new List<float>(); var N2 = new List<float>(); var I2 = new List<ushort>();
+        P2.AddRange(new[] { 0f, 0f, 0.07f }); N2.AddRange(new[] { 0f, 0f, 1f });
+        for (int i = 0; i < seg; i++) { double a1 = 2 * Math.PI * i / seg; P2.AddRange(new[] { (float)(0.26 * Math.Cos(a1)), (float)(0.26 * Math.Sin(a1)), 0f }); N2.AddRange(new[] { (float)(0.5 * Math.Cos(a1)), (float)(0.5 * Math.Sin(a1)), 0.8f }); }
+        for (int i = 0; i < seg; i++) I2.AddRange(new[] { (ushort)0, (ushort)(1 + i), (ushort)(1 + (i + 1) % seg) });
+        var bin = new List<byte>(); var views = new List<object>(); var accs = new List<object>();
+        int Add(byte[] data, int target, string type, int comp, int count, double[]? mn = null, double[]? mx = null)
+        {
+            while (bin.Count % 4 != 0) bin.Add(0);
+            views.Add(new Dictionary<string, object> { ["buffer"] = 0, ["byteOffset"] = bin.Count, ["byteLength"] = data.Length, ["target"] = target });
+            bin.AddRange(data);
+            var acc = new Dictionary<string, object> { ["bufferView"] = views.Count - 1, ["componentType"] = comp, ["count"] = count, ["type"] = type };
+            if (mn != null) { acc["min"] = mn; acc["max"] = mx!; }
+            accs.Add(acc); return accs.Count - 1;
+        }
+        byte[] Bf(List<float> l) { var o = new byte[l.Count * 4]; Buffer.BlockCopy(l.ToArray(), 0, o, 0, o.Length); return o; }
+        byte[] Bu(List<ushort> l) { var o = new byte[l.Count * 2]; Buffer.BlockCopy(l.ToArray(), 0, o, 0, o.Length); return o; }
+        double[] Lo(List<float> l) => new[] { (double)Enumerable.Range(0, l.Count / 3).Min(i => l[3 * i]), Enumerable.Range(0, l.Count / 3).Min(i => (double)l[3 * i + 1]), Enumerable.Range(0, l.Count / 3).Min(i => (double)l[3 * i + 2]) };
+        double[] Hi(List<float> l) => new[] { (double)Enumerable.Range(0, l.Count / 3).Max(i => l[3 * i]), Enumerable.Range(0, l.Count / 3).Max(i => (double)l[3 * i + 1]), Enumerable.Range(0, l.Count / 3).Max(i => (double)l[3 * i + 2]) };
+        int p1 = Add(Bf(P1), 34962, "VEC3", 5126, P1.Count / 3, Lo(P1), Hi(P1)), n1 = Add(Bf(N1), 34962, "VEC3", 5126, N1.Count / 3), i1 = Add(Bu(I1), 34963, "SCALAR", 5123, I1.Count);
+        int p2 = Add(Bf(P2), 34962, "VEC3", 5126, P2.Count / 3, Lo(P2), Hi(P2)), n2 = Add(Bf(N2), 34962, "VEC3", 5126, N2.Count / 3), i2 = Add(Bu(I2), 34963, "SCALAR", 5123, I2.Count);
+        while (bin.Count % 4 != 0) bin.Add(0);
+        var json = System.Text.Json.JsonSerializer.Serialize(new Dictionary<string, object>
+        {
+            ["asset"] = new Dictionary<string, object> { ["version"] = "2.0" },
+            ["scene"] = 0, ["scenes"] = new[] { new Dictionary<string, object> { ["nodes"] = new[] { 0 } } },
+            ["nodes"] = new[] { new Dictionary<string, object> { ["mesh"] = 0 } },
+            ["meshes"] = new[] { new Dictionary<string, object> { ["primitives"] = new object[] {
+                new Dictionary<string, object> { ["attributes"] = new Dictionary<string, object> { ["POSITION"] = p1, ["NORMAL"] = n1 }, ["indices"] = i1, ["material"] = 0 },
+                new Dictionary<string, object> { ["attributes"] = new Dictionary<string, object> { ["POSITION"] = p2, ["NORMAL"] = n2 }, ["indices"] = i2, ["material"] = named ? 1 : 0 } } } },
+            ["materials"] = new object[] {
+                new Dictionary<string, object> { ["name"] = named ? "Tyre_rubber" : "wheel", ["pbrMetallicRoughness"] = new Dictionary<string, object> { ["baseColorFactor"] = new[] { 0.05, 0.05, 0.05, 1.0 } } },
+                new Dictionary<string, object> { ["name"] = "Rim_alloy", ["pbrMetallicRoughness"] = new Dictionary<string, object> { ["baseColorFactor"] = new[] { 0.7, 0.7, 0.75, 1.0 } } } },
+            ["accessors"] = accs, ["bufferViews"] = views, ["buffers"] = new[] { new Dictionary<string, object> { ["byteLength"] = bin.Count } },
+        });
+        var jb = System.Text.Encoding.UTF8.GetBytes(json); var jl = jb.ToList(); while (jl.Count % 4 != 0) jl.Add((byte)' ');
+        using var fs = File.Create(args[2]); using var w = new BinaryWriter(fs);
+        w.Write(0x46546C67u); w.Write(2u); w.Write((uint)(12 + 8 + jl.Count + 8 + bin.Count));
+        w.Write((uint)jl.Count); w.Write(0x4E4F534Au); w.Write(jl.ToArray());
+        w.Write((uint)bin.Count); w.Write(0x004E4942u); w.Write(bin.ToArray());
+        Console.WriteLine($"wrote {args[2]}: {I1.Count / 3} tyre + {I2.Count / 3} rim triangles");
+        break;
+    }
+    case "wheeltest":       // wheeltest GAME GLB OUTDIR [BASE_CAR] [WHEEL_CAR] [REAR_GLB]: a custom car with the wheel .glb, built the way the build does; prints each corner's tyre / rim
+    {
+        Paths.Init(args[1]);
+        using var root = new Pak(Paths.RootOriginal);
+        string outDir = args[3]; Directory.CreateDirectory(outDir);
+        string bas = args.Length > 4 ? args[4] : CarsData.ClassCars(1)[0].Name;
+        var car = CarUi.NewCar(1); car["base"] = bas;
+        if (args.Length > 5 && args[5] != "-") car["wheels"] = args[5];
+        Directory.CreateDirectory(Path.Combine(Paths.Tracks, "cars"));
+        File.Copy(args[2], CarWheels.PathOf(Path.GetFileName(args[2])), true); car["wheel_glb"] = Path.GetFileName(args[2]);
+        if (args.Length > 6) { File.Copy(args[6], CarWheels.PathOf(Path.GetFileName(args[6])), true); car["wheel_glb_r"] = Path.GetFileName(args[6]); }
+        if (Environment.GetEnvironmentVariable("BMB_REPLACE") is { Length: > 0 } rp) car["replace"] = rp;
+        var wld = new JObj { ["cars"] = new List<object?> { car } };
+        var msgs = new List<string>(); CarGlb.Why = w => msgs.Add("why: " + w);
+        foreach (var kv in CarBuild.ModelFiles(wld, root, msgs.Add))
+        {
+            string f = Path.Combine(outDir, Path.GetFileName(kv.Key.Replace('\\', '/')));
+            File.WriteAllBytes(f, kv.Value);
+            Console.WriteLine($"{kv.Key}  {kv.Value.Length} bytes  (sha {Convert.ToHexString(System.Security.Cryptography.SHA256.HashData(kv.Value))[..12]})");
+            if (!kv.Key.Contains("wheels")) Console.Write(CarGlb.WheelInfo(kv.Value));
+            else
+            {
+                var M = CpModel.Read(kv.Value); int live = 0;
+                foreach (var m in M.MeshInfos) { if (m.FaceStream < 0 || m.FaceStream >= M.FStreams.Count) continue; var fs2 = M.FStreams[m.FaceStream]; var d1 = m.Data1[0]; for (int i = 0; i + 2 < d1.FaceCount; i++) { int a = B.U16(kv.Value, fs2.Start + 2 * (d1.FaceOff + i)), b = B.U16(kv.Value, fs2.Start + 2 * (d1.FaceOff + i + 1)), c = B.U16(kv.Value, fs2.Start + 2 * (d1.FaceOff + i + 2)); if (a != b && b != c && a != c) live++; } }
+                Console.WriteLine($"   rim face file: {live} live triangles (0 = blank)");
+            }
+        }
+        foreach (var m in msgs) Console.WriteLine(m);
+        var parts = CarUi.CarParts(car);
+        foreach (var (k, v) in parts.Kinds) if (k is "tyre" or "rim") Console.WriteLine($"preview {k}: {v.Length / 9} triangles");
         break;
     }
     case "skins":           // skins GAME OUTDIR [CAR PIC SKIN.png]: the skinnable cars; with a car: its picture, UV map, and the skin written + read back

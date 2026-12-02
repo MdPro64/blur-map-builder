@@ -105,6 +105,26 @@ public sealed partial class MainForm
         V3.PlayT = 2; V3.AnimTimeMoved(); await Pump(150);
         Shot("anim_6_timeline");
 
+        // the little arrows of a key: raise / lower its height
+        {
+            V3.Select(keys[0]); V3.Timeline.Fit(); await Pump(100);
+            var kk = AnimEval.Keys(V3.AnimOf(keys[0])!)[1];
+            double y0 = kk.Num("y"), t1 = kk.Num("t");
+            V3.Timeline.HoverTest(keys[0], "keys", t1); await Pump(150);
+            Shot("anim_6e_key_arrows");
+            V3.AnimNudgeHeight(keys[0], t1, 0.5); undo++;
+            Ok("arrow: up raises the key by 0.5 m", Math.Abs(AnimEval.Keys(V3.AnimOf(keys[0])!).First(k => Math.Abs(k.Num("t") - t1) < 1e-6).Num("y") - (y0 + 0.5)) < 1e-6);
+            V3.AnimNudgeHeight(keys[0], t1, -1.0); undo++;
+            Ok("arrow: down lowers the key", Math.Abs(AnimEval.Keys(V3.AnimOf(keys[0])!).First(k => Math.Abs(k.Num("t") - t1) < 1e-6).Num("y") - (y0 - 0.5)) < 1e-6);
+            // a turn that changes between two turn keys plays smoothly (half way = half the turn)
+            var rk = AnimEval.RKeys(V3.AnimOf(keys[0])!);
+            if (rk.Count >= 2)
+            {
+                double mid = (rk[0].Num("t") + rk[1].Num("t")) / 2, want = (rk[0].Num("angle") + rk[1].Num("angle")) / 2;
+                Ok($"rotation keys blend smoothly ({AnimEval.AngleAt(V3.AnimOf(keys[0])!, mid):0.#} half way, want {want:0.#})", Math.Abs(AnimEval.AngleAt(V3.AnimOf(keys[0])!, mid) - want) < 0.01);
+            }
+        }
+
         // play
         V3.AnimPlayToggle(); await Pump(1200);
         Ok("Play moves the time marker", V3.PlayT > 0.5 && V3.Playing);

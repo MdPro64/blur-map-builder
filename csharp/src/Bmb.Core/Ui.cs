@@ -188,6 +188,22 @@ public static class CarUi
     /// or UV seams needs more points, so Fits is the real check)
     public static int GlbMaxTris { get { var (v, i) = Room(CarGlb.Container); return (int)(Math.Min(v / 1.1, i / 2.3) / 100) * 100; } }
 
+    /// a trial of a car's custom wheels on its car model (what the build does): null = they fit (or the car has none), else what is wrong
+    public static string? WheelsCheck(JObj car)
+    {
+        var msgs = new List<string>();
+        var cw = CarWheels.Load(car, msgs.Add);
+        if (cw == null) return msgs.Count > 0 ? msgs[0] : null;
+        string bas = car.Str("base")!, wheelCar = car.Truthy("wheels") ? car.Str("wheels")! : bas, modelCar = car.Truthy("body_glb") ? CarGlb.Container : bas;
+        bool ok;
+        lock (_lock)
+        {
+            var orig = CarModel.ModelBytes(Root, CarModel.ModelPath(modelCar));
+            ok = CarGlb.SwapCustomWheels((byte[])orig.Clone(), orig, Root, wheelCar, msgs.Add, cw);
+        }
+        return ok ? null : "these wheels have too many triangles for the car model: the game's wheels would be used. Make the wheel smaller in your 3D program (Blender: Decimate), the tyre first.";
+    }
+
     public static string Mini(JObj car) { lock (_lock) return CarIcon.Choice(Root, car); }
     public static List<string> MiniShapes() { lock (_lock) return CarIcon.GameShapes(Root).Keys.OrderBy(s => s, StringComparer.Ordinal).ToList(); }
 
@@ -280,10 +296,18 @@ public static class CarUi
                 if (!(k.Contains('|') && k.Split('|')[0] is "tyre" or "rim") && !(whl != null && k == "rim") && k.Split('|')[0] is not ("tyre"))
                     foreach (var a in l) Add(k.Split('|')[0], a);
         var src = whl ?? body;
+        var custom = CarWheels.Load(car, null);        // the car's own wheels (.glb): drawn instead of the game's
         foreach (var c in new[] { "frontleft", "frontright", "backleft", "backright" })
         {
             if (!refCar.Centre.TryGetValue(c, out var at) || !src.Centre.TryGetValue(c, out var frm)) continue;
             double[] to = { at[0] + Math.Sign(at[0]) * CarGlb.Track(fit, c.StartsWith("back")) / 2, at[1], at[2] + Math.Sign(at[2]) * fit.Num("wb") / 2 };
+            if (custom != null && CarModel.TyreSize(src, c) is double cdia)
+            {
+                var (ty, ri) = CarWheels.Preview(custom, c.StartsWith("back"), cdia, at[0] < 0 ? -1 : 1, to);
+                if (ty.Length > 0) Add("tyre", ty);
+                if (ri.Length > 0) Add("rim", ri);
+                continue;
+            }
             foreach (var kind in new[] { "tyre", "rim" })
                 if (src.Tris.TryGetValue(kind + "|" + c, out var l))
                     foreach (var a in l)
@@ -1015,7 +1039,7 @@ public static class ImportUi
         JObj? old = null;
         if (File.Exists(side)) try { old = (JObj)Json.Load(side)!; } catch (Exception) { }
         var used = Directory.GetFiles(ModelImport.Folder, "*.glb.json").Where(f => !string.Equals(Path.GetFileName(f), fname + ".json", StringComparison.OrdinalIgnoreCase)).Select(f => { try { return ((JObj)Json.Load(f)!).Int("slot"); } catch (Exception) { return -1L; } }).ToHashSet();
-        long slot = old != null && old.ContainsKey("slot") && !used.Contains(old.Int("slot")) ? old.Int("slot") : Enumerable.Range(0, 256).Select(i => (long)i).First(i => !used.Contains(i));
+        long slot = old != null && old.ContainsKey("slot") && !used.Contains(old.Int("slot")) ? old.Int("slot") : Enumerable.Range(0, ModelImport.VariantFirst).Select(i => (long)i).First(i => !used.Contains(i));
         string dst = Path.Combine(ModelImport.Folder, fname);
         if (!string.Equals(Path.GetFullPath(path), Path.GetFullPath(dst), StringComparison.OrdinalIgnoreCase)) File.Copy(path, dst, true);
         List<object?> L(double[] v) => v.Select(q => (object?)q).ToList();
@@ -1047,7 +1071,7 @@ public sealed class BlurMapFile
                 // its .json, with a free slot here
                 JObj sc = Files.TryGetValue(name + ".json", out var sj) && Json.Parse(Encoding.UTF8.GetString(sj)) is JObj j ? j : new JObj { ["name"] = Path.GetFileNameWithoutExtension(here), ["pieces"] = 1L };
                 var used = Directory.GetFiles(ModelImport.Folder, "*.glb.json").Select(f => { try { return ((JObj)Json.Load(f)!).Int("slot"); } catch (Exception) { return -1L; } }).ToHashSet();
-                sc["file"] = here; sc["slot"] = Enumerable.Range(0, 256).Select(i => (long)i).First(i => !used.Contains(i)); sc.Remove("source");
+                sc["file"] = here; sc["slot"] = Enumerable.Range(0, ModelImport.VariantFirst).Select(i => (long)i).First(i => !used.Contains(i)); sc.Remove("source");
                 Json.Save(sc, side);
                 added++;
             }

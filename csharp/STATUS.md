@@ -580,3 +580,111 @@ its collision is the same, and I still don't know the cause.
 - 2026-11-21 glass A/B (GlassCover = true, test): right half of the glass in the game's own headlight-cover glass meshes (native glass draw pass; HideLights/boxes spared for the used cover; window overrides now also for part codes 35-36-37; glass uids spaced 16/car), left half in the switched trim part. Hypothesis: our switched trim part is drawn in the wrong pass (opaque) so black whatever the glass values.
 - 2026-11-21 GLASS FIXED (user test): the glass in the game's own headlight-cover glass meshes is see-through (a trim part switched to glass was drawn black whatever the values = wrong draw pass). Now ALL window glass goes there when the cover meshes have room (CarBuild.GlassCover, CarModel.ClearGlass on); else the old part. Cover elements spared by HideLights + their boxes grown; window overrides cover part codes 23 24 35 36 37. NOT yet checked with all glass there.
 - 2.7.1 released 2026-11-21 (publish_v271). Robot 251/252 (Auto bumps, failing since 11-17).
+
+## 2.8.0 dev (2026-11-23, bin\Release only, NOT committed, NOT released, NOT tried in game)
+Asked by the user (list of 9). Short robot tests: `bash scratch_robot.sh anim` 28/28, `bash scratch_robot.sh emit` 15/15; the full robot NOT run. Build: DOTNET_ROOT=.dotnet (PowerShell, `scratch_build.ps1`).
+1. **Animated import keeps its own size** (game's movers drop the placed scale): an animated import placed at another size than 1 gets its own model slot (ModelImport.VariantFirst = 128+, built at exactly that size, `SlotOf`, `SlotsToBuild`; normal slots now 0..127). Test: dry build log "(own size, for an animated copy)", actor def F1E38001.
+   **Facing 180 degrees**: imports no longer get the +180 the game's movers need for built-in models (AnimExport.GameAngle(deg, import)). Guess from the report, needs a game test: if wrong, it is a one-line change (GameAngle).
+2. **Timeline arrows**: hover a position key: small up / down arrows (0.5 m, Shift 5, Alt 0.1) change its height (AnimNudgeHeight).
+3. **Rotation**: turn keys now blend smoothly (AnimEval.AngleAt) and are exported as many short pieces (about every 0.2 s, one turn value each, AnimExport keys branch); turn keys without any move key now play (5 cm move along the facing).
+4. **Intro camera**: the game plays 3 shots: Vista, Pack (both per map, ours) and then the countdown cameras RaceStart4 / RaceStart3 / RaceStartGO (generic, relative to the player's car, the same on every map). Not changeable per map; not done.
+5. **Bots slow down with nitro**: the computer cars brake when they go faster than the speed planned for that bit of road, and nitro pushes them past it. A fix would need a code patch of Blur REBORN.exe. Not done.
+6. **Sounds sub-tab** + 7. **Particles sub-tab** (3D tab): Emitters.cs (catalog: 30 sounds = AudioEntityProxy uids of the game's own AudioActors, 33 effects = SpecialFX uids of its EffectGenerators), View3DEmit.cs (UI: spheres, click / drag / Ctrl+drag, panel in the right column, link to an animated object, trigger box for effects, copy, delete, preview play), AnimExport.AddEmitters (AudioActor / EffectGenerator appended to the tiles list; attached ones = AttacherMovementComponent {ParentActorCreate = the moving object's actor}, the game's own way for the train sounds; donor type from usa_amboy; effects by a trigger box = Deactivate 1 + TriggerRegion -> ActivateMessage). world.json: map "sounds" / "fx". Deleting objects renumbers the links (View3D.ReLink). Dry build checked (actors written). NOT tested in game: whether the sounds play on a map of another city (banks), whether the attach follows a keys animation.
+8. **Photo mode free camera** (Game tweaks > Photo mode, off by default): PhotoCam.cs lifts the photo camera limits of the running game from this window (addresses from the Cinematic tool: cine_core.free_camera; debug floats + 2-byte ground check patch); nothing in game files. Needs the map builder open. **NORMAL Blur.exe ONLY**: the addresses are those of the 32-bit Blur.exe; Blur REBORN has other ones, so nothing happens there (UI says so). Photo Mode is also locked in LAN / online (the Cinematic tool unlocks it with a Lua CarouselIsAppLocked wrap: not done here). Warn: shows the road ahead in a race with others.
+9. **UI**: typed-values panel shows the name large + details small; selection bar in the panel blue; the picked sound / effect in a card.
+Russian lines added (assets\ru.txt). Version still 2.7.1 in the code.
+
+### 2.8.0 dev, round 2 (2026-11-26): user's 7 points after testing the Sounds / Particles tabs
+1. Animation key points ("anchors"): a click on a key dot in the 3D view picks it (the object goes to its time, SelKeys = that key); the normal move / rotate handles then sit there (blue arrow = up / down). Scale button hidden in the Animation sub-tab (a scale cannot be animated).
+2. Bug: Sounds / Particles sub-tabs no longer keep the object picked in Objects / Animation (SetSub clears Sel; Handles() is null in them).
+3. Sounds: own move handles (3 arrows: across / up / along) at the picked sphere.
+6. A linked sound / effect is stored RELATIVE to its object: lx, ly, lz (object frame) + rot (turn from the object); x, y, z, wrot are derived (View3D.EmSync, runs on every change + scene rebuild) because the build uses world values. The game computes the attach offset itself from the world matrix at start, so the export is unchanged. Moving / turning the object in Objects moves its sounds with it. Old data migrates on first sync.
+7. Particles: move arrows + a turn ring (Turn button / R), facing arrow, "Turn (°)" number (EffectGenerator WorldMatrix yaw: wrot / rot; in-game facing not yet tested), and a rough procedural preview (Play the effects: fire, smoke, sparks, steam, water, dust, leaves).
+NOT DONE: 4. play the selected sound in the builder (the entity -> bank wave link is inside the game paks: needs research); 5. custom sound file for an emitter (would mean writing a wave into a game audio bank like the car sound import does: needs research + game test).
+Robot: bash scratch_robot.sh emit = 26 checks pass (anchor click, handles drag, linked offset, fx turn + preview).
+
+### Research for points 4 + 5 (2026-11-26): how a placed sound reaches its wave data (nothing built for it yet)
+Probe: `bmbcli ambprobe GAME` (Bmb.Core/AmbProbe.cs; look only; output kept in scratch\ambprobe.txt). All 29 placeable sounds resolve:
+- proxy (audio.bin, the uid in Emitters.Sounds) -> EntityDef (audioentities.bin, e.g. "AMB_Crowd_Small") -> 1 AudioObject (audio.bin,
+  `filename` = `AMB_Crowd_Small.dat`) -> `\audio\dat\amb_crowd_small.dat` in root.pak (a small script: Start action, listener / object
+  position inputs, distance rolloff) -> `\audio\datbanklists.wbl` line `AMB_Crowd_Small.dat,ENV_crowd_small.baf,;` -> the bank.
+- The ambient banks are `ENV_*.baf` inside **root_streaming.pak**, stored UNCOMPRESSED (ZSize == Size; Pak.Read cannot read those, take
+  `Stored(e)`). Same BANK/WAVE layout as the car banks: format 7 (4-bit ADPCM), mono, 48 kHz, so `SoundBank.Read/Decode` works as is.
+  Examples: crowd_small = 3 long loops (17-33 s), party = 6 waves, birds_takeoff = 1 wave 2.1 s, cicadas = 1 wave 4.8 s.
+- Not known: what the .dat script does with the waves (random pick, one-shot vs loop, volume curve). A preview that plays a bank wave
+  (or the loop) is therefore "rough", like the particle preview.
+Plan if wanted:
+ 4. Play selected sound: Emitters item -> bank (ENV_*.baf from root_streaming.pak) -> decode waves -> WAV in memory -> System.Media / NAudio-free
+    player (like the engine Listen button). Small, safe, no game test needed. Buttons: Play / Stop + a wave picker when the bank has several.
+ 5. Custom sound: same recipe as the car engine copy (OwnSound): copy of the .dat (same length name), new bank copy with the player's
+    sound encoded to VAG (OwnSound.EncodeVag, MakeBank-style), new AudioObject + entity copy + new proxy (+ the proxy uid the emitter
+    exports), a datbanklists.wbl line. OPEN RISK needing a game test: the game may only load ENV_ banks from root_streaming.pak
+    (streamed), while our copies go into the root pack; also the car trick needed the REBORN gamedata_boot.pak redirect for audio.bin /
+    audioentities.bin (REBORN-only; plain Blur.exe reads them from its own pak). Do 4 first, then a small in-game test of 5 with one sound.
+
+### Point 4 built (2026-11-26): "▶ Hear it" for a picked sound (NOT heard in game, builder side only)
+Sounds sub-tab, picked card: **▶ Hear it / ■ Stop** plays one of the game's recordings of that sound (`AmbSound.cs`: proxy -> entity -> .dat -> wbl
+-> ENV_*.baf in the game's cache\root_streaming.pak, decoded with SoundBank, 20 s at most, normalised); a "Which recording" list when the bank
+has several. A rough idea only (the game's script picks / loops them, and distance makes it quieter). If root_streaming.pak is missing the
+panel says so. `bmbcli ambwav GAME ID OUT.wav [N]` writes one as WAV (bell, crowd_s, birds checked: real audio, not noise).
+Robot emit: 27 pass + the hear checks (skipped on the scratch game: it has no root_streaming.pak). Point 5 (custom sound) still not built.
+
+### Point 5 built (2026-11-26): "MY OWN SOUND" for a placed sound (builder + dry build checked; NOT heard in game yet)
+Sounds sub-tab, picked card: **Use my own sound here** (checkbox), **Import a sound (.wav / .mp3)...** (copied to `maps\cars\sounds\`, same
+folder + reader as the car engine sound), **Plays once, not looping**; **Hear it** plays the own file when it is on. world.json, a sound:
+`"own": "file.wav"` (empty/missing = the game's), `"own_file"` (kept when turned off), `"own_once": true`.
+Build (`EmitterSound.cs`, the car-engine recipe): per different (kind, file, once) up to 36: a copy of the game's bank (`ENV_crowd_small` ->
+`zq0_crowd_small`, every 4-bit recording in it = the player's sound, as long as the game's, looped or once, as loud as the game's; names +
+layout kept), a copy of the .dat (`zq0_Crowd_Small.dat`), new AudioObject (BA600000 + 8 i), entity copy (+6), proxy (+7) in audio.bin /
+audioentities.bin (also into the boot pack for REBORN), a line in datbanklists.wbl (merged with the cars' lines), and the map's AudioActor
+points at the new proxy (`EmitterSound.ProxyUid`). The bank copy is written to the root pack twice, `\zq0_x.baf` (where the game's streamed
+ENV banks are) and `\audio\zq0_x.baf`, because it is not known which one the game looks in.
+Checked: `bmbcli ambown GAME ID SOUND.wav OUTDIR [once]` (copy made in memory: 3 waves decode, wbl line, proxy found in audio.bin) and a dry
+build on a scratch copy of the maps with an own sound (log lines, `zq0_*` files in root_track.pak, wbl 20279 bytes with the cars' lines kept,
+boot pack made). Robot emit: 28 pass (missing own file leaves the game's entry).
+**To test in game (needs the user):** place "Small crowd", Import a short wav, Build + install, race: is the own sound heard (distance rolloff)?
+If not: (a) the game may only load ENV banks from the streaming pack (the copies are in the root pack) - then a streaming-pack route is
+needed; (b) the .dat's own name inside is kept (only the bank name was swapped); (c) plain Blur.exe reads audio.bin from its own pack, the
+REBORN boot-pack redirect only covers REBORN.
+- **First in-game test (2026-11-26): own sound = silence** (the game's own placed sounds on the same map DID play). Entity copy checked equal to the
+  game's (only the audio object uid differs). Fix 1 (suspect): the .dat writes its own name as "AMB_Crowd_small" (file "AMB_Crowd_Small.dat"),
+  so the case-sensitive swap missed it and two audio objects shared one name; now swapped in any case (NOT the bank name: the sounds in the
+  bank are "env_crowd_small_01", which must stay). Still open if silent again: plain Blur.exe reads the sound tables from its own pack (only
+  REBORN reads rebrn\gamedata_boot.pak): which exe was used? Then: the bank location (streaming pack vs root pack \audio\).
+
+### "test v1" layout (2026-11-26): a third window layout, 2D map tab first (NOT released; builder side only)
+Pick it: ⚙ > **Test v1 layout** (next to Simple / Advanced; remembered in `layout_mode.txt` as "testv1"; Simple/Advanced and the saved panel-size layouts
+`ui_layouts_csharp.json` are untouched, Advanced stays the default). All other tabs look like Advanced in it. Code: `src\Bmb.App\TestV1.cs` (+ small
+`if (TestV1 && Mode == "2d")` hooks in MainForm.cs, Panels.cs, SimpleUi.cs, UiChrome.cs, MapView.cs); backup of the old files: `scratch\v1_backup\`.
+What the 2D tab does differently (design review with the frontend-design / design-critique skills):
+- tool bar: one row (wraps on small windows), tools as chips with a key cap (A, S...) instead of "(A)" in the text, the chosen tool is lit (it was never
+  lit at start before), tooltips = name + key + what a click does, groups Road / Branches / Power-ups, Measure / Wall / Snap / Fit / ? in one box.
+  Second Type box + Snap chip are synced with the Advanced ones (keys 1-8, G).
+- canvas: hint strip along the bottom (what the tool does, mouse keys, grid size), breadcrumb top left.
+- right panel: Point / Map / Auto scenery / Minimap are cards that fold (click the title); Auto scenery + Minimap start folded.
+- checks: one line "all 10 checks OK" / "n to fix" / "n to check" (green / red / yellow); click it to open the list.
+Tests: `bash scratch_robot.sh v1tour` (14 checks + pictures `scratch\ui_v1tour\v1_*.png`); tour / anim / emit pass (28). New texts are in ru.txt.
+Before/after pictures: `scratch\v1_shots\`. Next (when the user says so): the other tabs, one at a time.
+- (2026-11-27) test v1 top tabs = folding groups (MAP / CARS / GAME / SHARE): only the group of the open tab shows its tabs, the others are one small title; switching tab (click, Ctrl+number) opens its group and folds the old one; clicking a folded title opens that group at its last tab. Code: V1TopRefresh in TestV1.cs; add a new group by adding it to V1Groups + the top-tab list in MainForm.MakeUi. Picture: scratch1_shots\AFTER2_top_tabs.png.
+- (2026-11-27) test v1, the other tabs: (1) Surface / AI path / Landscape / Collision: the right panel uses the same folding cards + one-line checks (the Map card starts folded there: it is not what those tabs are about); (2) Surface + AI path: bottom hint strip on the canvas (what the brush / pen does, mouse keys); (3) Surface / Landscape / Car / Skins tool bars: every titled group is a darker rounded box with its title in plain letters (undone again when leaving test v1: V1SkinBars); (4) Lighting: the empty tool-bar row is gone (40 px more room). NOT changed in test v1: the 3D tab's own panels, the inside of Custom car / Car skins / Game tweaks / Export-Import, the Lighting sliders. Pictures: scratch\v1_shots\TABS_*.png. Robot: v1tour now takes a picture of every tab in test v1.
+
+### "test v2" layout (2026-11-28): icon rail + dockable windows, 2D tab prototype (NOT released; builder side only)
+⚙ > **Test v2 layout** (kept in `layout_mode.txt` as "testv2"; env `BMB_TESTV2=1` for the robot). It includes everything of test v1 (the 2D bar, cards, hint strip),
+so Simple / Advanced / test v1 are unchanged. Code: `DockUi.cs` (dock system) + `TestV2.cs` (the layout) + small hooks in SimpleUi / TestV1 / MainForm / UiChrome.
+- left: a rail of small tab icons (name + Ctrl+n on hover, the open tab is orange); bottom of the rail: ▤ Windows (show / hide / reset the windows) and ?.
+- top: map picker chip (Location > Map; click: other maps, new, duplicate, rename, import / export, delete) + Undo / Save / Play / Build + ⚙.
+- Properties, Checks and Maps (closed at start) are dock windows in a column at the left (a second column at the right appears when you drag a window there).
+  Drag a tab by its title: onto a window's top part = above it, bottom part = below it, middle / title strip = a tab in it; dropped outside = it floats as its own
+  window (drag its title bar back over a column: orange preview, drop = docks); double click a title = float; ✕ = close; ▤ = bring back. Sashes between windows resize them.
+  Dock columns show on the map tabs (2D, Surface, AI, Landscape, Collision); other tabs keep their own page.
+- not done yet: the window arrangement is not saved between starts; no side-by-side split inside a column (only the left and the right column); Ctrl keys do not work while a
+  floating window has the focus; the 3D tab keeps its own object panels.
+- tests: `bash scratch_robot.sh v2tour` (API + real mouse drags: tab merge, drag out = float, drop above). Pictures `scratch\v1_shots\V2_*.png`.
+- (2026-11-28) test v2, round 2: (1) rail icons are drawn with lines (RailUi.cs: same weight + size, centred), the open tab orange; hover = a big name card (+ Ctrl key) that slides in within ~60 ms, the button softly grows; (2) docked windows get a themed slim scroll bar (ScrollUi.cs: the real bar is pushed out of sight, a dark one follows it); (3) Maps is open from the start (Maps / Properties / Checks, left column); (4) closing windows until one is left shows a note next to the ▤ button (once per start) and the button pulses orange; (5) side by side: drop on the left / right edge of a window = a new column beside it (a host holds several columns; the dock column gets wider by itself); (6) the arrangement is saved by itself (`ui_dock_v2.json` in the maps folder, key "auto") and restored at the next start; named arrangements: ▤ > Window layouts > Save this arrangement as...; ready-made ones: Classic, Two sides, Side by side, Map only; (7) Tab key = hide / show all the windows (map gets all the room), also in ▤ menu.
+  Tests: `bash scratch_robot.sh v2tour` = 29 checks incl. real mouse drags (tab merge, drag out = float, drop above, drop on the right edge = 2nd column), save / load, presets, Tab, the note. Default-layout tour: only the window title strip and the mouse read-out in the status bar differ from the old pictures.
+- (2026-11-29) test v2, round 3: tab hints no longer show Ctrl+10 / Ctrl+11 (only the tabs that really have a Ctrl number; note: the Ctrl+4..7 order in ProcessCmdKey differs from the Advanced bar's old tooltips - v2 shows the real one); **Tab = next tab, Shift+Tab or Tab+Space = previous tab** (also wraps; holding Tab does not run through them); hide / show all windows moved to **F4**; every window has minimise (—) and maximise (▢: the others fold to title strips) buttons next to ✕, saved with the arrangement; the **map name sits in the Maps window's title strip** (click it = map menu: pick, new, duplicate, rename, import / export, delete) and stays when Maps is minimised; the top bar is gone: **Save / Play / Build + install (and the update button) are the Actions window**; **Undo / Redo + a Layout button** (switch the window layout, window arrangements) are in the bottom bar next to the language box; **Settings tab** (gear at the bottom of the rail): layout cards (Simple / Advanced / Test v1 / Test v2), window arrangements, language, updates, key list; AI path icon arrow head fixed. Tests: v2tour 44 checks (incl. real mouse on the minimise button), v1tour / tour / anim / emit pass.
+- (2026-11-30) test v1 / v2, round 4 (user list while asleep): (1) 3D tab: bars use the program's navy colours; the selected object's tools (Move / Rotate / Scale / Solo / Hide / Reset) float over the middle of the view instead of pushing it down; the long help line of a selection goes to the status bar; the 3D top bar is icons only (name on hover). (2) Landscape: nothing stays selected when leaving the 3D tab (View3D.SetMode clears it); its tool bar is one row of icons (tools, size, strength, paint, ground, auto texture, auto hills, clear) with hover names (TestV1Land.cs). (3) Lighting (test v1 / v2): centred two-column page: controls + sky picture at the left, a big preview at the right; laid out for the width it really has. (4) Actions window can not be closed (no ✕; it stays in presets, Map only and F4; the native close of a floated one is ignored). (5) Custom wheels: NOT built - see side-session-notes research_triangles_maps_wheels.md (plan + risks, needs game tests). (6) Custom car preview: 📏 Scale button: length / width / height in metres + a 1.78 m person (CarPanel.ScaleRef). (7) triangles and (8) more than 12 maps: research only, same notes file (ModelCap 64 / MaxVerts 2000 caps; the map limit is our uid bands, true ceiling about 13-14, game-side cap unknown). Robot: v2tour 47, v1tour / tour / anim / emit pass; `land` still has the old Auto bumps fail (scratch data).
+- (2026-11-30) test v2, round 5: (1) Save / Play / Build + install now show on EVERY tab except Export / Import and Settings: tabs with dock columns keep the Actions window, the others (3D, Lighting, Custom car, Skins, Game tweaks) get the same three buttons as a strip along the bottom (TestV2.cs V2ActPlace). (2) Custom wheels half black: the points of a custom tyre / rim ring each copied the picture spot + colour bytes of their NEAREST game point, so neighbours landed on very different spots; now all take those bytes from ONE outer, outward-facing game point (Cars.cs Synthesise). NOT game-tested. (3)+(4) 3D top bar (top view, reset, drive, stop, sun) and the Landscape bar (tools, size, strength, paint, ground, auto hills, clear, fit) use drawn, centred icons (RailIcons, RoundButton.VIcon, V1Glyph). (5) object library: not changed (meaning unclear). (6) AI on a moto mesh: not started (meaning unclear). Robot: v2tour passes incl. 4 new strip checks.
+
+(2026-12-02) test v2: 3D Object library / Objects / Triangle budget are dock windows (TestV2View3.cs, saved as "auto3"); Save/Play/Build in the bottom bar (Actions window hidden);
+beta labels (Animation, Sounds, Particles, Custom wheels); dark scroll bar in drop-down lists; Lighting page sized to the window. Builds with 0 errors, NOT run (robot test only before a push).

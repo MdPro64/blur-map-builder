@@ -484,6 +484,7 @@ public static class ModelImport
         return o;
     }
 
+    public static bool IsImportUid(uint u) => u >= ImportUid && u < ImportUid + 256 * 256;
     public static (uint Model, uint Def) Uids(int slot, int k)
     {
         uint b = ImportUid + (uint)slot * 256;
@@ -515,12 +516,58 @@ public static class ModelImport
 
     /// slot -> the size built into its models (only imports placed bigger than 1); set by Prepare at the start of a build
     public static Dictionary<int, double[]> Baked = new();
+    /// An animated placement of an import at another size than 1 gets a model of its own, built at exactly that size: the game's
+    /// movers drop the size of the object they move (it came back at the imported size), so the size has to be in the model.
+    public const int VariantFirst = 128;
+    public static Dictionary<string, int> Variants = new();          // "id|sx|sy|sz" -> slot
+    static readonly Dictionary<int, double[]> VariantSize = new();
+    static double[] EditScale(JObj? edits, int n)
+    {
+        double[] sc = { 1, 1, 1 };
+        if (edits?.Obj($"obj:{n}") is { } ed && ed.ContainsKey("scale"))
+            sc = ed["scale"] is List<object?> l ? new[] { Math.Abs(Json.D(l[0])), Math.Abs(Json.D(l[1])), Math.Abs(Json.D(l[2])) } : Enumerable.Repeat(Math.Abs(Json.D(ed["scale"])), 3).ToArray();
+        return sc;
+    }
+    static string VKey(string id, double[] sc) => $"{id}|{sc[0]:0.####}|{sc[1]:0.####}|{sc[2]:0.####}";
+    /// the model slot an object of a map uses: its entry's own slot, or the slot built at its own size (animated + resized)
+    public static int SlotOf(JObj map, int n, JObj obj, JObj entry)
+    {
+        int slot = (int)entry.Int("slot");
+        if (obj.Obj("anim") == null) return slot;
+        var sc = EditScale(map.Obj("edits"), n);
+        if (sc.All(v => Math.Abs(v - 1) < 1e-4)) return slot;
+        return Variants.TryGetValue(VKey(entry.Str("id")!, sc), out int v) ? v : slot;
+    }
     public static void Prepare(JObj wld)
     {
         var big = MaxScales(wld);
-        Baked = new();
-        foreach (var e in Entries())
+        Baked = new(); Variants = new(); VariantSize.Clear(); VariantOf.Clear();
+        var ents = Entries().ToDictionary(e => e.Str("id")!);
+        foreach (var e in ents.Values)
             if (big.TryGetValue(e.Str("id")!, out var sc) && sc.Max() > 1.0001) Baked[(int)e.Int("slot")] = sc;
+        foreach (var loc in wld.Objs("locations"))
+            foreach (var m in loc.Objs("maps"))
+            {
+                var objs = m.Objs("objects").ToList();
+                for (int n = 0; n < objs.Count; n++)
+                {
+                    if (objs[n].Obj("anim") == null || objs[n].Str("id") is not string id || !ents.TryGetValue(id, out var e)) continue;
+                    var sc = EditScale(m.Obj("edits"), n);
+                    if (sc.All(v => Math.Abs(v - 1) < 1e-4)) continue;
+                    string k = VKey(id, sc);
+                    if (Variants.ContainsKey(k) || VariantFirst + Variants.Count > 255) continue;
+                    int slot = VariantFirst + Variants.Count;
+                    Variants[k] = slot; Baked[slot] = sc; VariantSize[slot] = sc; VariantOf[slot] = e;
+                }
+            }
+    }
+    static readonly Dictionary<int, JObj> VariantOf = new();
+    /// every (entry, slot) to build: the entries placed, and the own-size copies of the animated ones
+    public static List<(JObj Entry, int Slot)> SlotsToBuild(JObj wld)
+    {
+        var o = Used(wld).Select(e => (e, (int)e.Int("slot"))).ToList();
+        foreach (var (slot, e) in VariantOf.OrderBy(q => q.Key)) o.Add((e, slot));
+        return o;
     }
     /// the size built into the model a placement (its def uid) uses, or null
     public static double[]? BakedFor(uint defUid)
@@ -577,7 +624,7 @@ public static class ModelImport
         var tex = CpModel.Parse(bas).Textures;
         var (_, tw, th, tm) = tex[RoadMesh.Diff]; var (_, mw, mh, mm) = tex[RoadMesh.Mat];
         var files = new List<KeyValuePair<string, byte[]>>();
-        foreach (var e in Used(wld))
+        foreach (var (e, slot) in SlotsToBuild(wld))
         {
             var g = ReadGlb(Path.Combine(Folder, e.Str("model")!));
             var (parts, _, _) = GameSpace(g);
@@ -590,7 +637,6 @@ public static class ModelImport
                     var (d, mt) = Textures(g.Materials[p.Mat], tw, th, mw, mh);
                     enc[p.Mat] = new() { [RoadMesh.Diff] = CpModel.EncodeMips(d, tw, th, tm), [RoadMesh.Mat] = CpModel.EncodeMips(mt, mw, mh, mm) };
                 }
-            int slot = (int)e.Int("slot");
             var built = new byte[ps.Count][];
             Parallel.For(0, ps.Count, k =>
             {
@@ -603,7 +649,7 @@ public static class ModelImport
                 built[k] = CpModel.NewTextureIds(d, 0x0F5A0000 | ((uint)slot << 8) | ((uint)p.Mat & 0xFF));
             });
             for (int k = 0; k < ps.Count; k++) files.Add(new(ModelFile(slot, k), built[k]));
-            log($"imported model {e.Str("name")}: {e.Int("tris")} triangles in {ps.Count} piece(s)");
+            log($"imported model {e.Str("name")}: {e.Int("tris")} triangles in {ps.Count} piece(s)" + (slot >= VariantFirst ? " (own size, for an animated copy)" : ""));
         }
         return files;
     }

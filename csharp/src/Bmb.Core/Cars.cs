@@ -478,6 +478,15 @@ public static class CarModel
         return car.Obj("glb_fit") ?? new JObj();
     }
 
+    /// the diameter of a game car's tyre at a corner (the larger of its height and length), or null
+    internal static double? TyreSize(GameParts src, string corner)
+    {
+        if (!src.Tris.TryGetValue("tyre|" + corner, out var l)) return null;
+        double[] lo = { 1e30, 1e30, 1e30 }, hi = { -1e30, -1e30, -1e30 };
+        foreach (var a in l) for (int i = 0; i < a.Length; i++) { lo[i % 3] = Math.Min(lo[i % 3], a[i]); hi[i % 3] = Math.Max(hi[i % 3], a[i]); }
+        return lo[1] > hi[1] ? null : Math.Max(hi[1] - lo[1], hi[2] - lo[2]);
+    }
+
     internal static (List<float[]> All, List<float[]> Tyres) CarParts(Pak root, JObj car)
     {
         string bas = car.Str("base")!, wheels = car.Truthy("wheels") ? car.Str("wheels")! : bas;
@@ -489,10 +498,18 @@ public static class CarModel
         if (car.Truthy("body_glb")) all.Add(FitGlb(ReadGlbBody(Path.Combine(Paths.Tracks, "cars", car.Str("body_glb")!)), refCar, fit));
         else foreach (var (k, v) in body.Tris) if (!k.Contains('|') && !(whl != null && k == "rim") && (k.Split('|')[0] is not ("tyre"))) all.AddRange(v);
         var src = whl ?? body;
+        var custom = CarWheels.Load(car, null);        // the car's own wheels (.glb): used instead of the game's
         foreach (var c in Corners)
         {
             if (!refCar.Centre.TryGetValue(c, out var at) || !src.Centre.TryGetValue(c, out var frm)) continue;
             double[] to = { at[0] + Math.Sign(at[0]) * CarGlb.Track(fit, c.StartsWith("back")) / 2, at[1], at[2] + Math.Sign(at[2]) * fit.Num("wb") / 2 };
+            if (custom != null && TyreSize(src, c) is double cdia)
+            {
+                var (ty, ri) = CarWheels.Preview(custom, c.StartsWith("back"), cdia, at[0] < 0 ? -1 : 1, to);
+                if (ty.Length > 0) { all.Add(ty); tyres.Add(ty); }
+                if (ri.Length > 0) all.Add(ri);
+                continue;
+            }
             foreach (var kind in new[] { "tyre", "rim" })
                 if (src.Tris.TryGetValue(kind + "|" + c, out var l))
                     foreach (var arr in l)
@@ -888,12 +905,16 @@ public static class CarGlb
 
     /// the wheel car's tyres + rim rings copied into this car's model (the wheels file only holds the rim's face). Each corner keeps its
     /// room: if the parts don't fit, a lower detail level is used, and if even that is too big its points are merged. Returns the corners done.
-    public static int SwapWheels(byte[] data, byte[] orig, Pak root, string wheelCar, Action<string> log)
+    public static int SwapWheels(byte[] data, byte[] orig, Pak root, string wheelCar, Action<string> log, CustomWheels? custom = null)
     {
         var M = CpModel.Read(orig);
         var sd = CarModel.ModelBytes(root, CarModel.ModelPath(wheelCar));
         var S = CpModel.Read(sd);
         var (dm, _) = Rooms(M); var (sm, _) = Rooms(S);
+        // where each source point stream's bytes are: the wheel car's own, or (custom wheels) one made here
+        var dataOf = new Dictionary<VStreamInfo, byte[]>();
+        foreach (var v in S.VStreams) dataOf[v] = sd;
+        var customBox = new Dictionary<string, (double[] Lo, double[] Hi)>();
         var lods = LodRecords(orig, M);
         var index = new Dictionary<MeshInfo, int>();
         for (int i = 0; i < M.MeshInfos.Count; i++) index[M.MeshInfos[i]] = i;
@@ -904,19 +925,59 @@ public static class CarGlb
         foreach (var corner in corners)
         {
             bool good = true;
+            bool rear = corner.StartsWith("back");
+            // custom wheels: the tyre's size (the wheel car's), where it sits (this model's tyre) and which way is out
+            ((double[] P, double[] N) Tyre, (double[] P, double[] N) Rim) chosen = default; double cdia = 0; double[] cc = { 0, 0, 0 };
+            if (custom != null)
+            {
+                var dT = dm.Where(r => Is(r.El, "tyre", corner) && r.S >= 0 && r.M.FaceType == 1 && M.VStreams[r.S].Def[0].Type == 9).OrderByDescending(Top).ToList();
+                var sT = sm.Where(r => Is(r.El, "tyre", corner) && r.S >= 0 && r.M.FaceType == 1 && S.VStreams[r.S].Def[0].Type == 9).OrderByDescending(Top).ToList();
+                if (dT.Count == 0) { good = false; Why?.Invoke("custom: no tyre part"); continue; }
+                var (dlo, dhi) = Bounds(orig, M, dT); var (slo, shi) = sT.Count > 0 ? Bounds(sd, S, sT) : (dlo, dhi);
+                cdia = Math.Max(shi[1] - slo[1], shi[2] - slo[2]) * custom.Size(rear);
+                cc = new[] { (dlo[0] + dhi[0]) / 2, (dlo[1] + dhi[1]) / 2, (dlo[2] + dhi[2]) / 2 };
+                double ex = dT[0].M.Object < M.AllElements.Count ? M.AllElements[dT[0].M.Object].M[9] : 0;
+                int sigma = ex < 0 ? -1 : 1;             // the left wheels (x < 0) have their outside at -x
+                var sh = custom.Of(rear);
+                var ti = CarWheels.Instance(sh.TyreP, sh.TyreN, cdia, sigma, cc); var ri = CarWheels.Instance(sh.RimP, sh.RimN, cdia, sigma, cc);
+                chosen = (ti, ri);
+                double[] blo = { 1e30, 1e30, 1e30 }, bhi = { -1e30, -1e30, -1e30 };
+                foreach (var arr in new[] { ti.P, ri.P }) for (int i = 0; i < arr.Length; i++) { blo[i % 3] = Math.Min(blo[i % 3], arr[i]); bhi[i % 3] = Math.Max(bhi[i % 3], arr[i]); }
+                customBox[corner] = (blo, bhi);
+            }
             foreach (var kind in new[] { "tyre", "alloyrim" })
             {
                 var dst = dm.Where(r => Is(r.El, kind, corner) && r.S >= 0 && r.M.FaceType == 1).OrderByDescending(Top).ToList();
-                var src = sm.Where(r => Is(r.El, kind, corner) && r.S >= 0 && r.M.FaceType == 1 && S.VStreams[r.S].Def[0].Type == 9 && r.M.Data1.Any(d => d.FaceCount >= 3)).OrderByDescending(Top).ToList();
-                if (dst.Count == 0 || src.Count == 0 || dst.Any(r => M.VStreams[r.S].Def[0].Type != 9)) { good = false; Why?.Invoke($"{kind} parts {dst.Count} vs {src.Count}"); continue; }
+                var lv = new List<Func<int, WheelPart>>();      // the wheel's parts: detail level -> points + strip
+                if (custom != null)
+                {
+                    if (dst.Count == 0 || dst.Any(r => M.VStreams[r.S].Def[0].Type != 9)) { good = false; Why?.Invoke($"{kind} custom parts {dst.Count}"); continue; }
+                    var geo = kind == "tyre" ? chosen.Tyre : chosen.Rim;
+                    var pieces = kind == "tyre" ? CarWheels.Sectors(geo, dst.Count, cc) : new() { geo };      // the tyre's sectors fill the game's tyre parts; the rim ring is one part
+                    for (int pi = 0; pi < pieces.Count && geo.P.Length > 0; pi++)
+                    {
+                        var (wp, wn, wf) = CarWheels.Weld(pieces[pi].P, pieces[pi].N);
+                        if (wf.Count == 0) continue;
+                        var row = dst[Math.Min(pi, dst.Count - 1)];
+                        var made = Synthesise(wp, wn, wf, M.VStreams[row.S], orig, row.M.VOffset[0] / M.VStreams[row.S].Bytes, M.VStreams[row.S].Bytes, row.M.Data1[0].VOff, row.M.Data1[0].VCount);
+                        dataOf[made.Vs] = made.Data;
+                        var part = new WheelPart(made.Vs, 0, made.Strip);
+                        lv.Add(_ => part);
+                    }
+                }
+                else
+                {
+                    var src = sm.Where(r => Is(r.El, kind, corner) && r.S >= 0 && r.M.FaceType == 1 && S.VStreams[r.S].Def[0].Type == 9 && r.M.Data1.Any(d => d.FaceCount >= 3)).OrderByDescending(Top).ToList();
+                    if (dst.Count == 0 || src.Count == 0 || dst.Any(r => M.VStreams[r.S].Def[0].Type != 9)) { good = false; Why?.Invoke($"{kind} parts {dst.Count} vs {src.Count}"); continue; }
+                    lv = src.Select(r => (Func<int, WheelPart>)(l => Level(r, l)[0])).ToList();
+                }
                 // each target part: which wheel parts go into it (a third part joins the last one), its room
-                var into = dst.Select(_ => new List<MeshRow>()).ToList();
-                for (int i = 0; i < src.Count; i++) into[Math.Min(i, dst.Count - 1)].Add(src[i]);
+                var into = dst.Select(_ => new List<Func<int, WheelPart>>()).ToList();
+                for (int i = 0; i < lv.Count; i++) into[Math.Min(i, dst.Count - 1)].Add(lv[i]);
                 var rooms = dst.Select(r => IndexRoom(r.M)).ToArray();
                 var lo = dst.Select(r => r.M.Data1.Min(d => d.VOff)).ToArray(); var hi = dst.Select(r => r.M.Data1.Max(d => d.VOff + d.VCount)).ToArray();
                 bool shared = dst.Select(r => (r.S, r.M.VOffset[0])).Distinct().Count() == 1;
                 int pool = shared ? hi.Max() - lo.Min() : 0, pool0 = pool, slices = 96;
-                int levels = src.Max(r => r.M.Data1.Count(d => d.FaceCount >= 3));
                 List<WheelPart> Level(MeshRow r, int l)
                 {
                     var ds = r.M.Data1.Where(d => d.FaceCount >= 3).ToList(); var d = ds[Math.Min(l, ds.Count - 1)];
@@ -924,8 +985,8 @@ public static class CarGlb
                     for (int i = 0; i < strip.Length; i++) strip[i] = B.U16(sd, fs.Start + 2 * (d.FaceOff + i));
                     return new() { new WheelPart(S.VStreams[r.S], r.M.VOffset[0] / r.Vs(S).Bytes, strip) };
                 }
-                int Need(int p, int l) => into[p].Sum(r => Level(r, l)[0].Strip.Distinct().Count());
-                int Idx(int p, int l) => into[p].Sum(r => Level(r, l)[0].Strip.Length) + 3 * (into[p].Count - 1);
+                int Need(int p, int l) => into[p].Sum(r => r(l).Strip.Distinct().Count());
+                int Idx(int p, int l) => into[p].Sum(r => r(l).Strip.Length) + 3 * (into[p].Count - 1);
                 bool Fits(int l)
                 {
                     for (int p = 0; p < dst.Count; p++) if (Idx(p, l) > rooms[p] || (!shared && Need(p, l) > hi[p] - lo[p])) return false;
@@ -952,7 +1013,7 @@ public static class CarGlb
                     var tris = new List<(int A, int B, int C)>(); int[]? plain = null;
                     foreach (var q in into[p])
                     {
-                        var w = Level(q, level)[0];
+                        var w = q(level);
                         int Id(int v) { var k = (w.Vs, w.Base + v); if (!ids.TryGetValue(k, out int n)) { n = pts.Count; ids[k] = n; pts.Add(k); } return n; }
                         var st = w.Strip.Select(Id).ToArray();
                         if (into[p].Count == 1) plain = st;
@@ -961,10 +1022,10 @@ public static class CarGlb
                     if (pts.Count > budget || plain == null || plain.Length > rooms[p])
                     {
                         if (plain == null && pts.Count <= budget) plain = Stripify(tris).ToArray();
-                        if (pts.Count > budget || plain.Length > rooms[p])
+                        if ((pts.Count > budget || plain.Length > rooms[p]) && !(custom != null && kind == "alloyrim"))      // (a custom rim ring is not a turned shape: it is not thinned out)
                         {
                             // a wheel is one slice repeated round the axle (model x): fewer slices, the same profile
-                            var pos = pts.Select(q => { int at = q.Vs.Start + q.Vs.Bytes * q.I; return (X: (double)BitConverter.ToHalf(sd, at), Y: (double)BitConverter.ToHalf(sd, at + 2), Z: (double)BitConverter.ToHalf(sd, at + 4)); }).ToList();
+                            var pos = pts.Select(q => { int at = q.Vs.Start + q.Vs.Bytes * q.I; return (X: (double)BitConverter.ToHalf(dataOf[q.Vs], at), Y: (double)BitConverter.ToHalf(dataOf[q.Vs], at + 2), Z: (double)BitConverter.ToHalf(dataOf[q.Vs], at + 4)); }).ToList();
                             double cy = (pos.Min(q => q.Y) + pos.Max(q => q.Y)) / 2, cz = (pos.Min(q => q.Z) + pos.Max(q => q.Z)) / 2;
                             var srcPts = pts; var srcTris = tris; plain = null; int bestK = 0;
                             foreach (double row in new[] { 0.004, 0.006, 0.008, 0.012, 0.03, 0.06 })
@@ -992,7 +1053,7 @@ public static class CarGlb
                         }
                     }
                     if (plain == null || pts.Count > budget || plain.Length > rooms[p]) { good = false; Why?.Invoke($"{kind} no fit v{pts.Count}/{budget} i{plain?.Length}/{rooms[p]}"); if (shared) off += 0; continue; }
-                    for (int j = 0; j < pts.Count; j++) CopyVertex(sd, pts[j].Vs, pts[j].I, data, dv, vbase + off + j);
+                    for (int j = 0; j < pts.Count; j++) CopyVertex(dataOf[pts[j].Vs], pts[j].Vs, pts[j].I, data, dv, vbase + off + j);
                     var d0 = r.M.Data1[0];
                     int fa = M.FStreams[r.M.FaceStream].Start + 2 * d0.FaceOff, room = rooms[p];
                     for (int i = 0; i < room; i++) B.Put(data, fa + 2 * i, (ushort)(off + plain[Math.Min(i, plain.Length - 1)]));
@@ -1009,11 +1070,102 @@ public static class CarGlb
             if (corners.Any(c => Is(e.Name, "tyre", c) || Is(e.Name, "alloyrim", c)))
             {
                 var b = e.Box;
-                Replace(data, Box6(b), Box6(new[] { b[0] - .12, b[1] - .12, b[2] - .12, b[3] + .12, b[4] + .12, b[5] + .12 }), head);
+                var cb = custom != null ? corners.Where(c => Is(e.Name, "tyre", c) || Is(e.Name, "alloyrim", c)).Select(c => customBox.TryGetValue(c, out var q) ? ((double[] Lo, double[] Hi)?)q : null).FirstOrDefault() : null;
+                // a custom wheel can be bigger than the game's: the box holds it whole (else it is cut off / not drawn)
+                var nb = cb is { } k ? new[] { Math.Min(b[0] - .12, k.Lo[0] - .05), Math.Min(b[1] - .12, k.Lo[1] - .05), Math.Min(b[2] - .12, k.Lo[2] - .05), Math.Max(b[3] + .12, k.Hi[0] + .05), Math.Max(b[4] + .12, k.Hi[1] + .05), Math.Max(b[5] + .12, k.Hi[2] + .05) }
+                                       : new[] { b[0] - .12, b[1] - .12, b[2] - .12, b[3] + .12, b[4] + .12, b[5] + .12 };
+                Replace(data, Box6(b), Box6(nb), head);
             }
         log($"   tyres + rims of {wheelCar}: {done} of 4 corners{(less > 0 ? " (less detailed: the body car has less room for them)" : "")}");
         if (done < 4) log($"   WARNING: {wheelCar}'s tyres don't fit this body car on {4 - done} corner(s): those keep the body car's tyres");
         return done;
+    }
+
+    /// the box of the points of some mesh rows (their best detail level), in the model's own numbers
+    static (double[] Lo, double[] Hi) Bounds(byte[] d, ModelInfo m, List<MeshRow> rows)
+    {
+        double[] lo = { 1e30, 1e30, 1e30 }, hi = { -1e30, -1e30, -1e30 };
+        foreach (var r in rows)
+        {
+            var vs = m.VStreams[r.S]; var d0 = r.M.Data1[0]; int vbase = r.M.VOffset[0] / vs.Bytes;
+            for (int j = 0; j < d0.VCount; j++)
+                for (int q = 0; q < 3; q++) { double v = (double)BitConverter.ToHalf(d, vs.Start + vs.Bytes * (vbase + d0.VOff + j) + 2 * q); lo[q] = Math.Min(lo[q], v); hi[q] = Math.Max(hi[q], v); }
+        }
+        return (lo, hi);
+    }
+
+    /// points of a custom wheel in the format of the target stream (made like the body's: half position, normal bytes), every other
+    /// channel (picture spot, colour, light bytes) copied from the target part's own nearest point (same x / radius), so none holds nonsense
+    static (VStreamInfo Vs, byte[] Data, int[] Strip) Synthesise(double[] pts, double[] nrm, List<(int A, int B, int C)> faces, VStreamInfo dv, byte[] orig, int vbase, int stride, int vOff, int vCount)
+    {
+        int n = pts.Length / 3;
+        var vs = new VStreamInfo { Bytes = stride, Count = n, Start = 0, Length = n * stride, Def = dv.Def, Offs = dv.Offs };
+        var d = new byte[n * stride];
+        var lay = Layout2(dv);
+        int k = lay.FindIndex(q => q.T == 0xB && q.Ch == 3), nOff = k >= 0 ? lay[k].Off : -1;
+        var tx = new double[vCount]; var tr = new double[vCount];
+        for (int j = 0; j < vCount; j++)
+        {
+            int at = dv.Start + stride * (vbase + vOff + j);
+            double y = (double)BitConverter.ToHalf(orig, at + 2), z = (double)BitConverter.ToHalf(orig, at + 4);
+            tx[j] = (double)BitConverter.ToHalf(orig, at); tr[j] = Math.Sqrt(y * y + z * z);
+        }
+        // every point of the custom part takes the picture spot / colour / light bytes of ONE point of the game's part (its outermost one that
+        // faces outwards = the rubber / metal of the outside). Taking each point's nearest one gave half-black, half-grey wheels:
+        // neighbouring points landed on very different spots of the game's picture.
+        int rep = 0; double repScore = double.MinValue;
+        for (int j = 0; j < vCount; j++)
+        {
+            int at = dv.Start + stride * (vbase + vOff + j);
+            double nx = nOff >= 0 ? (orig[at + nOff] - 127) / 127.0 : 0;
+            double sc = tr[j] - (Math.Abs(nx) > 0.5 ? 1000 : 0);        // not a side wall point
+            if (sc > repScore) { repScore = sc; rep = j; }
+        }
+        for (int i = 0; i < n; i++)
+        {
+            int best = rep;
+            Array.Copy(orig, dv.Start + stride * (vbase + vOff + best), d, i * stride, stride);
+            int a = i * stride;
+            B.Put(d, a, (Half)pts[3 * i]); B.Put(d, a + 2, (Half)pts[3 * i + 1]); B.Put(d, a + 4, (Half)pts[3 * i + 2]);
+            if (nOff >= 0)
+            {
+                d[a + nOff] = (byte)Math.Max(0, Math.Min(254, Py.Round(127 + 127 * nrm[3 * i]))); d[a + nOff + 1] = (byte)Math.Max(0, Math.Min(254, Py.Round(127 + 127 * nrm[3 * i + 1])));
+                d[a + nOff + 2] = (byte)Math.Max(0, Math.Min(254, Py.Round(127 + 127 * nrm[3 * i + 2]))); d[a + nOff + 3] = 0;
+            }
+        }
+        return (vs, d, Stripify(faces).ToArray());
+    }
+
+    /// custom wheels on a car model. All four corners or nothing: if any corner does not fit, the model is left as it was (the caller then
+    /// uses the game's wheels), because the rim's face file is blanked only for custom wheels (a failed corner would be a wheel without a face).
+    public static bool SwapCustomWheels(byte[] data, byte[] orig, Pak root, string wheelCar, Action<string> log, CustomWheels cw)
+    {
+        var trial = (byte[])data.Clone();
+        int done = SwapWheels(trial, orig, root, wheelCar, log, cw);
+        if (done < 4) { log("   WARNING: the custom wheels do not fit this car model (see above): the game's wheels are used instead. Try a wheel with fewer triangles."); return false; }
+        Buffer.BlockCopy(trial, 0, data, 0, data.Length);
+        log($"   custom wheels: front {cw.FrontName} ({cw.Front.TyreTris} tyre + {cw.Front.RimTris} rim triangles, split {cw.Front.Split}), rear {cw.RearName}");
+        return true;
+    }
+
+    /// look only (bmbcli wheelinfo): the tyre / rim ring rows of a model per corner
+    public static string WheelInfo(byte[] data)
+    {
+        var M = CpModel.Read(data); var (rows, _) = Rooms(M);
+        var sb = new System.Text.StringBuilder();
+        foreach (var r in rows)
+        {
+            string low = r.El.ToLowerInvariant().Replace("_", "");
+            if (r.S < 0 || !(low.Contains("tyre") || low.Contains("alloyrim")) || r.M.Object >= M.AllElements.Count) continue;
+            var vs = M.VStreams[r.S]; var e = M.AllElements[r.M.Object]; var d0 = r.M.Data1[0];
+            double[] lo = { 1e30, 1e30, 1e30 }, hi = { -1e30, -1e30, -1e30 };
+            int vbase = r.M.VOffset[0] / vs.Bytes;
+            if (vs.Def[0].Type == 9)
+                for (int j = 0; j < d0.VCount; j++)
+                    for (int q = 0; q < 3; q++) { double v = (double)BitConverter.ToHalf(data, vs.Start + vs.Bytes * (vbase + d0.VOff + j) + 2 * q); lo[q] = Math.Min(lo[q], v); hi[q] = Math.Max(hi[q], v); }
+            sb.AppendLine($"{r.El,-30} elem x {e.M[9]:0.00} y {e.M[10]:0.00} z {e.M[11]:0.00}  v {d0.VCount} (lods {r.M.Data1.Count}) idxroom {IndexRoom(r.M)} f {d0.FaceCount} ft {r.M.FaceType}  local lo [{lo[0]:0.000} {lo[1]:0.000} {lo[2]:0.000}] hi [{hi[0]:0.000} {hi[1]:0.000} {hi[2]:0.000}]  stream {r.S} [{string.Join(" ", vs.Def.Select(q => $"{q.Type}/{q.Channel}/{q.Sub}"))}] stride {vs.Bytes}");
+        }
+        return sb.ToString();
     }
 
     static void HideLights(byte[] d, ModelInfo M, List<MeshRow> meshes, Action<string> log)
@@ -2193,7 +2345,10 @@ public static partial class CarBuild
             string wheelCar = car.Truthy("wheels") ? car.Str("wheels")! : bas, modelCar = car.Truthy("body_glb") ? CarGlb.Container : bas;
             bool other = !wheelCar.Equals(modelCar, StringComparison.OrdinalIgnoreCase) && (car.Truthy("wheels") || car.Truthy("body_glb"));
             byte[]? body = car.Truthy("body_glb") ? CarGlb.GlbModel(src, car, Path.Combine(Paths.Tracks, "cars", car.Str("body_glb")!), log) : other ? (byte[])CarModel.ModelBytes(src, CarModel.ModelPath(bas)).Clone() : null;
-            if (other) CarGlb.SwapWheels(body!, CarModel.ModelBytes(src, CarModel.ModelPath(modelCar)), src, wheelCar, log);
+            var custom = CarWheels.Load(car, log);          // the car's own wheels (.glb), or null: then everything below is as it always was
+            if (custom != null && body == null) body = (byte[])CarModel.ModelBytes(src, CarModel.ModelPath(bas)).Clone();
+            bool customDone = custom != null && CarGlb.SwapCustomWheels(body!, CarModel.ModelBytes(src, CarModel.ModelPath(modelCar)), src, wheelCar, log, custom);
+            if (!customDone && other) CarGlb.SwapWheels(body!, CarModel.ModelBytes(src, CarModel.ModelPath(modelCar)), src, wheelCar, log);
             if (Replaces(car) is { } target)
             {
                 // a replacer: the game car's own model file gets this body (the same file name, so its record is not changed)
@@ -2204,12 +2359,18 @@ public static partial class CarBuild
                 // (the game shows a car's wheels from its own file; a Legend / boss version that shares the file gets them too)
                 var sharing = amax.Cars().Keys.Where(k => !k.Equals(target, StringComparison.OrdinalIgnoreCase) && TryWheelFile(amax, k).Equals(tw, StringComparison.OrdinalIgnoreCase)).ToList();
                 if (sharing.Count > 0) log($"   the {target}'s wheel file is shared with {string.Join(", ", sharing)}: they get these wheels too");
-                if (!tw.Equals(cw, StringComparison.OrdinalIgnoreCase))
-                    o.Add(new($"\\models\\vehicles\\wheels\\{tw.ToLowerInvariant()}.model", CarModel.ModelBytes(src, $"models\\vehicles\\wheels\\{cw.ToLowerInvariant()}.model")));
+                if (customDone || !tw.Equals(cw, StringComparison.OrdinalIgnoreCase))
+                {
+                    var face = CarModel.ModelBytes(src, $"models\\vehicles\\wheels\\{cw.ToLowerInvariant()}.model");
+                    // custom wheels draw their own rim: the game's face file (of the replaced car, and of any car sharing it) shows nothing
+                    o.Add(new($"\\models\\vehicles\\wheels\\{tw.ToLowerInvariant()}.model", customDone ? CarWheels.BlankFace(face) : face));
+                }
             }
             else if (body != null) o.Add(new("\\models\\vehicles\\" + name + ".model", body));
             string w = WheelFile(amax, car.Truthy("wheels") ? car.Str("wheels")! : car.Str("base")!).ToLowerInvariant();
-            o.Add(new("\\models\\vehicles\\wheels\\" + name + ".model", CarModel.ModelBytes(src, $"models\\vehicles\\wheels\\{w}.model")));
+            var faceBytes = CarModel.ModelBytes(src, $"models\\vehicles\\wheels\\{w}.model");
+            o.Add(new("\\models\\vehicles\\wheels\\" + name + ".model", customDone ? CarWheels.BlankFace(faceBytes) : faceBytes));
+            if (customDone) log($"   custom wheels: the game's rim face is switched off for {name} (the .glb is the whole wheel)");
         }
         return o;
     }

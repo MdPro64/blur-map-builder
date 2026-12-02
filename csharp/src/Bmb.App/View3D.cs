@@ -133,6 +133,7 @@ public sealed partial class View3D
 
     public void SetMode(string m)
     {
+        if (m != "3d" && (Sel != null || MultiSel.Count > 0)) Select(null);          // nothing stays selected in another tab (Landscape, Collision...)
         bool on = m is "3d" or "collision" or "land";
         Active = on;
         if (on) { if (SceneMode != m) _dirty = true; SceneMode = m; }
@@ -337,6 +338,7 @@ public sealed partial class View3D
         // jump ramps, bumps and hills (the same models the build makes)
         // (the Landscape tab draws the hills live instead: LandDraw)
         var ter = Terrain.Make(m, net, Terrain.Budget(m, road, net));
+        MakeBudget(m, road, net, ter);
         foreach (var c in LandMode ? ter.Chunks.Take(ter.Chunks.Count - ter.Hills) : ter.Chunks) ChunkTex(c);
         for (int i = 0; i < n - 1; i++)
         {
@@ -682,12 +684,12 @@ public sealed partial class View3D
         {
             var e = D.Map.Obj("edits")?.Obj(key!) ?? new JObj();
             var ch = new List<string>();
-            if (e.Truthy("dx") || e.Truthy("dy") || e.Truthy("dz")) ch.Add($"moved {Math.Sqrt(Math.Pow(e.Num("dx"), 2) + Math.Pow(e.Num("dy"), 2) + Math.Pow(e.Num("dz"), 2)):0} m");
-            if (e.Truthy("turn")) ch.Add($"turned {e.Num("turn") * 180 / Math.PI:+0;-0;+0}°");
+            if (e.Truthy("dx") || e.Truthy("dy") || e.Truthy("dz")) ch.Add(Lang.T($"moved {Math.Sqrt(Math.Pow(e.Num("dx"), 2) + Math.Pow(e.Num("dy"), 2) + Math.Pow(e.Num("dz"), 2)):0} m"));
+            if (e.Truthy("turn")) ch.Add(Lang.T($"turned {e.Num("turn") * 180 / Math.PI:+0;-0;+0}°"));
             var k = KVec(e["scale"]);
-            if (k.Max(v => Math.Abs(v - 1)) > 1e-6) ch.Add(k.Max() - k.Min() < 1e-9 ? $"scale x{k[0]:0.00}" : $"scale x{k[0]:0.00} / y{k[2]:0.00} / z{k[1]:0.00}");
+            if (k.Max(v => Math.Abs(v - 1)) > 1e-6) ch.Add(Lang.T(k.Max() - k.Min() < 1e-9 ? $"scale x{k[0]:0.00}" : $"scale x{k[0]:0.00} / y{k[2]:0.00} / z{k[1]:0.00}"));
             string how = !p.Editable ? "part of the road layout - it moves with the road" : $"drag a handle, or G / R / {(p.Scalable ? "S / " : "")}X keys   Esc = deselect";
-            SelBar(true, $"{p.Label}   [{key}]   {(ch.Count > 0 ? string.Join(", ", ch) : "as placed")}   |   {how}");
+            SelBar(true, $"{p.Label}   [{key}]   {(ch.Count > 0 ? string.Join(", ", ch) : Lang.T("as placed"))}   |   {how}");
         }
         if (SoloKey != null)
         {
@@ -697,6 +699,7 @@ public sealed partial class View3D
         OutlinerShow(p);
         PanelShow(p);
         if (AnimTab) { AnimSettings(); _tl?.Invalidate(); }
+        else if (EmitTab) EmSettings();
         G.Invalidate();
     }
 
@@ -765,8 +768,8 @@ public sealed partial class View3D
     (double[] C, double Ln, List<(string Name, double[] End)> Axes, Dictionary<string, (List<double[]> Ring, double[] N)> Rings)? Handles()
     {
         var p = PickOf(Sel);
-        if (p == null || !p.Editable || !_mats || SceneMode != "3d") return null;
-        if (Gizmo == "scale" && !p.Scalable) return null;
+        if (p == null || !p.Editable || !_mats || SceneMode != "3d" || EmitTab) return null;
+        if (Gizmo == "scale" && (!p.Scalable || AnimTab)) return null;
         if ((p.Pickup >= 0 && Gizmo != "move") || (p.Point >= 0 && Gizmo == "scale")) return null;
         var op = Oper;
         double[] d = op?.Kind == "move" ? op.Delta : new double[3];
@@ -1120,6 +1123,7 @@ public sealed partial class View3D
         ScatterDraw();
         WallsDraw();
         AnimOverlays();
+        EmitOverlays();
         var movable = sel is { Multi: true } ? Members().Select(q => q.Key).ToHashSet() : new HashSet<string>();
         foreach (var k in MultiSel)
         {
@@ -1193,6 +1197,7 @@ public sealed partial class View3D
         if (e.Button == MouseButtons.Right)
         {
             if (AnimTab && (PathEditing != null || TrigPlacing != null)) { AnimKey(PathEditing != null ? Keys.Enter : Keys.Escape); return; }
+            if (EmitTab && (EmPlacing || EmTrigPlacing)) { EmitKey(Keys.Escape); return; }
             if (WallDrawing) WallDone();
             else if (ScatterDrawing) ScatterDrawToggle(false);
             else if (Placing != null) StopPlacing();
@@ -1218,6 +1223,7 @@ public sealed partial class View3D
     public void LeftPress(int x, int y, bool shift = false)
     {
         if (AnimTab && Oper == null && AnimClick(x, y)) return;
+        if (EmitTab && Oper == null && EmitClick(x, y)) return;
         if (WallDrawing && SceneMode == "3d") { WallClick(x, y); return; }
         if (ScatterDrawing && SceneMode == "3d") { ScatterClick(x, y); return; }
         if (Placing != null && SceneMode == "3d" && Oper == null) { PlaceAt(x, y); return; }
@@ -1260,6 +1266,7 @@ public sealed partial class View3D
         var p = PickOf(Sel);
         if (p == null || SceneMode != "3d" || Oper != null) return;
         if (!p.Editable) { Select(Sel); return; }
+        if (kind == "scale" && AnimTab) { SelText("An animated object is only moved or turned: its size comes from the Objects sub-tab"); return; }
         if (kind == "scale" && !p.Scalable) { SelText($"{p.Label}: cannot be scaled{(p.Point >= 0 ? "" : " (the game's physics would not follow)")} - move / rotate only"); return; }
         if (p.Point >= 0 && kind == "scale") { SelText("Track point: G moves it, R tilts the road here. Width: the panel below."); return; }
         if (p.Pickup >= 0 && kind != "move") { SelText("Power-up: move only (G, or drag the arrows). Type: the panel below."); return; }
@@ -1447,9 +1454,21 @@ public sealed partial class View3D
         _f.Say($"Power-ups: {items.Count} rows / singles{(auto ? " (the automatic rows are now your own list)" : "")} - Ctrl+Z undoes");
     }
 
+    Dictionary<int, int>? _pendingMoved;       // objects were deleted: where each kept object went (sounds / effects that follow one are renumbered)
+    void ReLink()
+    {
+        var moved = _pendingMoved; _pendingMoved = null;
+        if (moved == null) return;
+        foreach (var kind in new[] { "sound", "fx" })
+            foreach (var e in Emitters.List(D.Map, kind))
+                if (e.Str("link") is { } l && l.StartsWith("obj:") && int.TryParse(l[4..], out int j))
+                { if (moved.TryGetValue(j, out int n)) e["link"] = "obj:" + n; else e.Remove("link"); }
+    }
+
     public void SetObjects(List<object?> objs, JObj edits)
     {
         D.Snapshot();
+        ReLink();
         if (objs.Count > 0) D.Map["objects"] = objs; else D.Map.Remove("objects");
         if (edits.Count > 0) D.Map["edits"] = edits; else D.Map.Remove("edits");
         D.Touched(); Dirty(); Edited?.Invoke();
@@ -1563,6 +1582,7 @@ public sealed partial class View3D
         var old = D.Map.Arr("objects") ?? new();
         var keep = Enumerable.Range(0, old.Count).Where(i => !gone.Contains(i)).ToList();
         var moved = keep.Select((j, n) => (j, n)).ToDictionary(q => q.j, q => q.n);
+        _pendingMoved = moved;
         var hid = ViewHidden.ToList(); ViewHidden.Clear();
         foreach (var k in hid)
             if (!k.StartsWith("obj:")) ViewHidden.Add(k);
@@ -1681,6 +1701,7 @@ public sealed partial class View3D
     {
         if (!Active) return;
         if (AnimMove(e.X, e.Y)) return;
+        if (EmitMove(e.X, e.Y)) return;
         if (_drag != null)
         {
             var (mode, px, py) = _drag.Value;
@@ -1741,6 +1762,7 @@ public sealed partial class View3D
         if (!Active) return;
         _drag = null;
         if (AnimUp()) return;
+        if (EmitUp()) return;
         if (LandMode) { LandUp(); return; }
         if (e.Button == MouseButtons.Left && Oper is { Drag: true }) ConfirmOp();
     }
@@ -1769,7 +1791,7 @@ public sealed partial class View3D
 
     public bool Key(Keys key, bool ctrl, bool shift, bool alt)
     {
-        if (!ctrl && !alt && AnimKey(key)) return true;
+        if (!ctrl && !alt && (AnimKey(key) || EmitKey(key))) return true;
         if (alt)
         {
             switch (key)

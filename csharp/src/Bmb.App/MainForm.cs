@@ -381,6 +381,7 @@ public sealed partial class MainForm : Form
     {
         if (_bumpGroup == null) return;
         bool on = Map2.BrushKey == "bumps";
+        V1Hint2D();
         if (_bumpGroup.Visible == on) return;
         _bumpGroup.Visible = on;
         if (Mode == "surface") FitBar();
@@ -460,8 +461,9 @@ public sealed partial class MainForm : Form
         int W = ClientSize.Width;
         if (W < 50 || _save == null) return;
         _update.Visible = _updateFound;
+        if (TestV2) { _save.Text = "✔ Save"; if (!Building) _build.Text = "▶ Build + install"; return; }       // test v2: they sit in the Actions window, room enough
         if (Simple) { _save.Text = "✔ Save"; if (!Building) _build.Text = "▶ Build + install"; return; }      // they sit in the bottom bar: room enough
-        int tabs = _topTabs.Controls.Cast<Control>().Sum(c => c.PreferredSize.Width + c.Margin.Horizontal) + 10;
+        int tabs = _topTabs.Controls.Cast<Control>().Where(c => c.Visible).Sum(c => c.PreferredSize.Width + c.Margin.Horizontal) + 10;
         // short labels first when it does not fit on one line (the full names are in the tooltips)
         _save.Text = "✔ Save"; if (!Building) _build.Text = "▶ Build + install";
         int right = _topRight.PreferredSize.Width;
@@ -501,6 +503,7 @@ public sealed partial class MainForm : Form
             case "light": Say($"LIGHTING of the location '{D.Loc.Str("name")}': pick a game city as the start, change what you like, Build + install, look in game"); break;
             case "car": Say("CUSTOM CAR: + New, pick a class and a body car, then spend the class's stat points"); break;
             case "skins": break;
+            case "settings": Say("SETTINGS: the layout of the window, the windows, the language, updates, the keys"); break;
             case "tweaks": Say("GAME TWEAKS: more and harder AI racers, your own power-up icons, sharp textures far away. Build + install to use them"); break;
             case "share": Say("EXPORT / IMPORT: one file for another player - a map (with its pictures, 3D models and sky), a custom car (with its body, sounds and logo) or skins"); break;
             case "land": Say("LANDSCAPE (3D): left drag = use the tool, right drag = back to flat (Paint: remove the paint), middle drag = turn, Shift+middle = move, wheel = zoom.  Auto hills = hills all around the road"); break;
@@ -524,7 +527,7 @@ public sealed partial class MainForm : Form
     void LoadBegin(string m)
     {
         _tabTime.Restart();
-        _loadName = m switch { "2d" => "2D map", "3d" => "3D view", "collision" => "Collision", "ai" => "AI path", "light" => "Lighting", "surface" => "Surface", "land" => "Landscape", "skins" => "Car skins", "share" => "Export / Import", "tweaks" => "Game tweaks", _ => "Custom car" };
+        _loadName = m switch { "2d" => "2D map", "3d" => "3D view", "collision" => "Collision", "ai" => "AI path", "light" => "Lighting", "surface" => "Surface", "land" => "Landscape", "skins" => "Car skins", "share" => "Export / Import", "tweaks" => "Game tweaks", "settings" => "Settings", _ => "Custom car" };
         if (!IsHandleCreated) return;
         SendMessage(Handle, 0x000B, IntPtr.Zero, IntPtr.Zero);                 // WM_SETREDRAW off
         if (_tabMs.GetValueOrDefault(m, long.MaxValue) > ShowAfterMs) LoadShow(5);
@@ -565,14 +568,15 @@ public sealed partial class MainForm : Form
         LoadStep(20);
         V3.SetMode(m);
         LoadStep(60);
-        bool canvas = m is not ("light" or "car" or "skins" or "share" or "tweaks");
-        _rightP.Visible = _rightSash.Visible = canvas; _leftP.Visible = _leftSash.Visible = m is not ("car" or "skins" or "share" or "tweaks");
-        G.Visible = canvas; _lightPanel.Visible = m == "light"; _car.Visible = m == "car"; _skins.Visible = m == "skins"; _share.Visible = m == "share"; _tweaks.Visible = m == "tweaks"; _build.Visible = m != "skins";        // the skins have their own Build skins
+        bool canvas = m is not ("light" or "car" or "skins" or "share" or "tweaks" or "settings");
+        _rightP.Visible = _rightSash.Visible = canvas; _leftP.Visible = _leftSash.Visible = m is not ("car" or "skins" or "share" or "tweaks" or "settings");
+        G.Visible = canvas; _lightPanel.Visible = m == "light"; _car.Visible = m == "car"; _skins.Visible = m == "skins"; _share.Visible = m == "share"; _tweaks.Visible = m == "tweaks"; if (_settingsPage != null) _settingsPage.Visible = m == "settings"; _build.Visible = m != "skins";        // the skins have their own Build skins
         if (canvas) { G.BringToFront(); ActiveControl = G; G.Focus(); }
         else if (m == "light") { _lightPanel.BringToFront(); LightBuild(); }
         else if (m == "skins") { _skins.BringToFront(); _skins.Refresh2(); SkinNormalShow(Skins.Normal); }
         else if (m == "share") { _share.BringToFront(); _share.Refresh2(); }
         else if (m == "tweaks") { _tweaks.BringToFront(); _tweaks.Refresh2(); }
+        else if (m == "settings") { _settingsPage!.BringToFront(); V2SettingsRefresh(); }
         else { _car.BringToFront(); _car.Refresh2(); }
         ResumeLayout(true);
         LoadStep(80);
@@ -611,6 +615,7 @@ public sealed partial class MainForm : Form
             ["wall"] = "click points for a solid wall (you don't see it in game); Enter or right click = done, Backspace = take a point away. The road's own walls: right panel",
         };
         Say($"{MapView.ToolInfo[Map2.Tool].Label}: {hints[Map2.Tool]}");
+        V1Hint2D();
     }
 
     public void Say(string s, Color? c = null) { _status.Text = s; _status.ForeColor = c ?? Theme.Text; }
@@ -634,6 +639,7 @@ public sealed partial class MainForm : Form
         _tree.EndUpdate();
         _tree.SelectedIndex = _treeRows.IndexOf((D.Li, D.Mi));
         _filling = false;
+        V2ChipRefresh();
     }
 
     void TreePick()
@@ -864,6 +870,8 @@ public sealed partial class MainForm : Form
     }
 
     // ---- keys --------------------------------------------------------------------------------------------------------
+    protected override void OnKeyUp(KeyEventArgs e) { if (e.KeyCode == Keys.Tab) { _tabHeld = false; _tabSpace = false; } base.OnKeyUp(e); }
+
     protected override bool ProcessCmdKey(ref Message msg, Keys k)
     {
         bool typing = ActiveControl is TextBox || ActiveControl is ComboBox || ActiveControl is RichTextBox || (ActiveControl as ContainerControl)?.ActiveControl is TextBox || InTextBox();
@@ -895,11 +903,18 @@ public sealed partial class MainForm : Form
             case Keys.F2: Rename(); return true;
             case Keys.F3: ToggleView(); return true;
             case Keys.F5: PlayDialog(); return true;
+            case Keys.F4: if (TestV2) { V2ToggleFocus(); return true; } break;
         }
         if (key == Keys.Escape && !Is3D) { Map2.Escape(); return true; }
         if (typing) return base.ProcessCmdKey(ref msg, k);
+        if (TestV2 && !ctrl && !alt)
+        {
+            if (key == Keys.Tab && !shift) { if (!_tabHeld) { _tabHeld = true; _tabSpace = false; V2StepTab(1); } return true; }       // Tab = the next tab (holding it does not run through them)
+            if (key == Keys.Tab && shift) { V2StepTab(-1); return true; }
+            if (key == Keys.Space && _tabHeld) { V2StepTab(_tabSpace ? -1 : -2); _tabSpace = true; return true; }                       // Tab + Space = the previous tab (the Tab already went one forward)
+        }
         if (Is3D) return V3.Key(key, ctrl, shift, alt) || base.ProcessCmdKey(ref msg, k);
-        if (Mode is "light" or "car" or "skins" or "share" or "tweaks") return base.ProcessCmdKey(ref msg, k);
+        if (Mode is "light" or "car" or "skins" or "share" or "tweaks" or "settings") return base.ProcessCmdKey(ref msg, k);
         if (alt) return base.ProcessCmdKey(ref msg, k);
         var tool = key switch { Keys.S => "select", Keys.M => "move", Keys.A => "add", Keys.I => "insert", Keys.E => "erase", Keys.R => "row", Keys.P => "single", Keys.B => "branch", Keys.L => "split", Keys.D => "measure", Keys.W => "wall", _ => null };
         if (tool != null) { SetTool(tool); return true; }
@@ -994,9 +1009,9 @@ public sealed partial class MainForm : Form
         if (W < 50) return;
         // the 3D tab on a narrow window: the object list goes first, the middle stays usable
         V3.Narrow(W < 1240);
-        bool canvas = Mode is not ("light" or "car" or "skins" or "share" or "tweaks");
+        bool canvas = Mode is not ("light" or "car" or "skins" or "share" or "tweaks" or "settings");
         // 3D has its own two panels: the view needs the room; its Animation sub-tab has its own right column
-        _rightP.Visible = _rightSash.Visible = canvas && !(Mode == "3d" && (W < 1700 || V3.AnimTab));
+        _rightP.Visible = _rightSash.Visible = canvas && !(Mode == "3d" && (W < 1700 || V3.AnimTab || V3.EmitTab));
         var shown = _panels.Where(p => !p.Height && p.C.Visible && (p.C.Parent?.Visible ?? false)).ToList();
         int total = shown.Where(p => !Folded(p.Name)).Sum(p => Sz(p.Name, p.Default));
         double k = total > 0 ? Math.Min(1.0, Math.Max(0, W - 420.0) / total) : 1.0;
@@ -1004,6 +1019,7 @@ public sealed partial class MainForm : Form
             if (p.Height) p.C.Height = Math.Min(Sz(p.Name, p.Default), Math.Max(110, (int)(_body.Height * 0.4)));
             else if (Folded(p.Name)) { p.C.Width = FoldW; p.S.Visible = false; }
             else p.C.Width = shown.Contains(p) ? (int)Math.Max(p.Name == "right" ? 276 : 150, Sz(p.Name, p.Default) * k) : Sz(p.Name, p.Default);
+        V1AfterFit();
     }
 
     JObj State() => new() { ["sizes"] = Share.Copy(_sizes), ["window"] = new List<object?> { (long)Width, (long)Height }, ["zoomed"] = WindowState == FormWindowState.Maximized };

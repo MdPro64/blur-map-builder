@@ -119,6 +119,7 @@ public sealed partial class MainForm
         Line(Lang.T($"Length {r.Length / 1000:0.00} km, ~{(int)mins}:{(int)(mins * 60) % 60:00} at 150 km/h"), info);
         Line(Lang.T($"Width {r.WidthAt.Min():0}..{r.WidthAt.Max():0} m, highest {r.Height.Max():0.0} m, {r.Crossings.Count} bridge(s)"), info);
         Line(Lang.T($"Corners: {D.Points.OfType<JObj>().Count(p => p.Truthy("corner"))}, points: {D.Points.Count}"), info);
+        V1ChecksHead();
     }
 
     string _propsKey = "";
@@ -132,14 +133,15 @@ public sealed partial class MainForm
         foreach (Control c in _props.Controls.Cast<Control>().ToList()) c.Dispose();
         _props.Controls.Clear();
         MapProps();
+        if (V1Side) V1Cards();
         _props.ResumeLayout();
         _props.AutoScrollPosition = new Point(-scroll.X, -scroll.Y);
     }
 
-    void H(string t) => _props.Controls.Add(Theme.Heading(t));
+    void H(string t) { var h = Theme.Heading(t); h.Tag = "h"; h.Name = t; _props.Controls.Add(h); }
     void L(string t, Color? c = null) { var l = Theme.Lbl(t); if (c != null) l.ForeColor = c.Value; l.MaximumSize = new Size(_props.Width - 30, 0); _props.Controls.Add(l); }
     void R(string label, string value, Action m, Action p) => _props.Controls.Add(Theme.Row(label, value, m, p));
-    void Bs(params Control[] c) { var f = new FlowLayoutPanel { AutoSize = true, WrapContents = true, MaximumSize = new Size(Math.Max(120, _props.ClientSize.Width - 12), 0), Margin = new Padding(0, 2, 0, 2), BackColor = Color.Transparent }; f.Controls.AddRange(c); _props.Controls.Add(f); }
+    void Bs(params Control[] c) { var f = new FlowLayoutPanel { AutoSize = true, WrapContents = true, MaximumSize = new Size(Math.Max(120, _props.ClientSize.Width - (V1Side ? 40 : 12)), 0), Margin = new Padding(0, 2, 0, 2), BackColor = Color.Transparent }; f.Controls.AddRange(c); _props.Controls.Add(f); }
     void Edit(Action a) { D.Snapshot(); a(); D.Touched(); Changed(); }
 
     void MapProps()
@@ -570,6 +572,7 @@ public sealed partial class MainForm
         return SkyEnv.Get("preset|" + name, () => SkyEnv.FromPreset(name));
     }
 
+    int _lightLastW, _lightLastH;
     public void LightBuild()
     {
         if (_lightBusy) return;
@@ -581,10 +584,19 @@ public sealed partial class MainForm
         f.Controls.Clear();
         var (name, vals) = Lighting.Effective(D.Loc);
         _lightVals = Lighting.Fields.Keys.Concat(LightUi.SampleFields.Keys).ToDictionary(k => k, k => LightUi.Value(D.Loc, k));
+        _lightLastW = f.ClientSize.Width;
         int pageW = Math.Max(f.ClientSize.Width - 30 - (f.VerticalScroll.Visible ? 0 : SystemInformation.VerticalScrollBarWidth), 440);
         var muted = ColorTranslator.FromHtml("#9aa8b8");
         var page = new FlowLayoutPanel { FlowDirection = FlowDirection.TopDown, WrapContents = false, AutoSize = true, Padding = new Padding(12, 8, 12, 12), BackColor = Theme.Bg };
         page.Controls.Add(new Label { Text = $"☀ LIGHTING  -  location: {D.Loc.Str("name")}  (all its maps)", AutoSize = true, UseMnemonic = false, ForeColor = Theme.Warn, Font = new Font("Segoe UI Symbol", 12f, FontStyle.Bold), Margin = new Padding(2, 0, 2, 4) });
+        var locRow = new FlowLayoutPanel { AutoSize = true, WrapContents = false, BackColor = Theme.Bg, Margin = new Padding(0) };
+        locRow.Controls.Add(new Label { Text = "Location:", AutoSize = true, ForeColor = Theme.Text, Font = Theme.Ui, Margin = new Padding(4, 7, 2, 2) });
+        var lc = Theme.Combo(260); lc.Margin = new Padding(2, 4, 8, 2);
+        foreach (var l in D.World.Objs("locations")) lc.Items.Add(l.Str("name") ?? "?");
+        lc.SelectedIndex = Math.Clamp(D.Li, 0, lc.Items.Count - 1);
+        lc.SelectionChangeCommitted += (_, _) => { int li = lc.SelectedIndex; if (li >= 0 && li != D.Li) BeginInvoke(() => V2Pick(li, 0)); };
+        locRow.Controls.Add(Look.Tip(lc, "The location whose lighting you are changing (all its maps share it)"));
+        page.Controls.Add(locRow);
         var bar = new FlowLayoutPanel { AutoSize = true, WrapContents = true, BackColor = Theme.Bg, MaximumSize = new Size(pageW, 0) };
         bar.Controls.Add(new Label { Text = "Start from the lighting of:", AutoSize = true, ForeColor = Theme.Text, Font = Theme.Ui, Margin = new Padding(4, 7, 2, 2) });
         var pv = Theme.Combo(220);
@@ -601,8 +613,13 @@ public sealed partial class MainForm
         // left: the controls in a card. right: the preview and the sky picture (below the controls when the window is narrow)
         const int labelW = 190, swatchW = 42, sliderW = 210, valueW = 54;
         int cardW = labelW + swatchW + sliderW + valueW + 24;
-        bool side = pageW >= cardW + 400;
-        int prevW = side ? Math.Min(720, pageW - cardW - 48) : Math.Min(640, pageW - 4), prevH = (int)(prevW * 0.6);
+        bool side = pageW >= cardW + 448;
+        int prevW = side ? Math.Min(720, pageW - cardW - 48) : Math.Min(640, pageW - 4);
+        bool bal = TestV1 && side;                                   // test v1 / v2: a balanced page
+        if (bal) { prevW = Math.Clamp(pageW - cardW - 48, 400, 1000); page.Padding = new Padding(12 + Math.Max(0, (pageW - (cardW + 16 + prevW)) / 2), 8, 12, 12); }
+        int prevH = (int)(prevW * (bal ? 0.74 : 0.6));
+        _lightLastH = f.ClientSize.Height;
+        if (bal) prevH = Math.Min(prevH, Math.Max(260, f.ClientSize.Height - 222));          // the preview never makes the page longer than the window
         var body = new FlowLayoutPanel { AutoSize = true, WrapContents = false, FlowDirection = side ? FlowDirection.LeftToRight : FlowDirection.TopDown, BackColor = Theme.Bg, Margin = new Padding(0) };
         var card = new FlowLayoutPanel { AutoSize = true, FlowDirection = FlowDirection.TopDown, WrapContents = false, BackColor = Theme.Panel, Padding = new Padding(8, 4, 8, 8), Margin = new Padding(0, 0, side ? 16 : 0, 12) };
 
@@ -655,7 +672,9 @@ public sealed partial class MainForm
         Look.Tip(adv, "More settings: exposure limits, glow threshold, baked light, lamp glow, low fog");
         card.Controls.Add(adv);
         if (_lightAdv) foreach (var q in LightMore) Row(q);
-        body.Controls.Add(card);
+        FlowLayoutPanel? leftCol = null;
+        if (bal) { leftCol = new FlowLayoutPanel { AutoSize = true, FlowDirection = FlowDirection.TopDown, WrapContents = false, BackColor = Theme.Bg, Margin = card.Margin }; card.Margin = new Padding(0, 0, 0, 12); leftCol.Controls.Add(card); body.Controls.Add(leftCol); }
+        else body.Controls.Add(card);
 
         var right = new FlowLayoutPanel { AutoSize = true, FlowDirection = FlowDirection.TopDown, WrapContents = false, BackColor = Theme.Bg, Margin = new Padding(0) };
         _lightBox = new LightPreviewBox { Width = prevW, Height = prevH, Margin = new Padding(0, 0, 0, 4), Caption = "Preview: the Dodge Challenger Tuner in this light" };
@@ -663,8 +682,10 @@ public sealed partial class MainForm
         right.Controls.Add(new Label { Text = "A rough look: the game draws it a little differently.", AutoSize = true, MaximumSize = new Size(prevW, 0), ForeColor = muted, Margin = new Padding(2, 0, 2, 8) });
         string? own = D.Loc.Obj("lighting")?.Str("sky_image");
         var skyCard = new FlowLayoutPanel { AutoSize = true, FlowDirection = FlowDirection.TopDown, WrapContents = false, BackColor = Theme.Panel, Padding = new Padding(8, 6, 8, 8), Margin = new Padding(0) };
-        skyCard.Controls.Add(new Label { Text = "SKY PICTURE  -  " + (own != null ? "yours: " + Path.GetFileName(own) : $"the preset's ({name})"), AutoSize = true, UseMnemonic = false, ForeColor = Theme.Warn, Font = Theme.Bold, Margin = new Padding(0, 0, 0, 4) });
-        int skyW = Math.Min(prevW - 16, 420);
+        skyCard.Controls.Add(new Label { Text = "SKY PICTURE  -  " + (own != null ? "yours: " + Path.GetFileName(own) : $"the preset's ({name})"), AutoSize = false, AutoEllipsis = true, Height = 22, UseMnemonic = false, ForeColor = Theme.Warn, Font = Theme.Bold, Margin = new Padding(0, 0, 0, 4) });
+        // in the balanced page the sky picture takes what height the window has left under the controls
+        int skyW = bal ? Math.Clamp((f.ClientSize.Height - 167 - 520 - 125) * 2, 240, cardW - 16) : Math.Min(prevW - 16, 420);
+        skyCard.Controls[0].Width = skyW;
         var pic = SkyPicture(out string? err);
         if (pic != null) skyCard.Controls.Add(new PictureBox { Image = pic, Width = skyW, Height = skyW * pic.Height / pic.Width, SizeMode = PictureBoxSizeMode.Zoom, Margin = new Padding(0) });
         else skyCard.Controls.Add(new Label { Text = "(no sky preview: " + err + ")", AutoSize = true, ForeColor = Theme.Bad });
@@ -673,7 +694,7 @@ public sealed partial class MainForm
         var useP = Theme.Btn("Use the preset's sky", () => LightSky(null)); useP.Enabled = own != null; sb.Controls.Add(useP);
         skyCard.Controls.Add(sb);
         skyCard.Controls.Add(new Label { Text = "A 360 panorama (2:1, .hdr / .png / .jpg): its top half becomes the sky, from straight up down to the horizon. 'Turn the sky' turns it, 'Sky brightness' sets how bright. Needs Build + install.", AutoSize = true, MaximumSize = new Size(skyW, 0), ForeColor = muted, Margin = new Padding(0, 4, 0, 0) });
-        right.Controls.Add(skyCard);
+        if (leftCol != null) leftCol.Controls.Add(skyCard); else right.Controls.Add(skyCard);
         body.Controls.Add(right);
         page.Controls.Add(body);
         f.Controls.Add(page);

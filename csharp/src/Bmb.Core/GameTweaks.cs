@@ -32,6 +32,8 @@ public static class GameTweaks
 
     /// skip the two start-up movies (Activision, Bizarre) by renaming their files (Setup.RefreshIntro): off unless turned on
     public static bool SkipIntro(JObj t) => t.Truthy("skip_intro");
+    /// Photo Mode: no range / height / wall limits for the photo camera of a running game (PhotoCam.cs)
+    public static bool PhotoFree(JObj t) => t.Truthy("photo_free");
 
     /// AI racers per player (19 = every free place can be AI); 0 = the game's own (6)
     public static int AiPerPlayer(JObj t) => t.Truthy("more_ai") ? Math.Clamp((int)t.Int("ai_per_player", MaxRacers - 1), 1, MaxRacers - 1) : 0;

@@ -21,9 +21,14 @@ public static class AnimEval
         var rk = RKeys(a);
         if (rk.Count > 0)
         {
-            double v = rk[0].Num("angle");
-            foreach (var k in rk) if (k.Num("t") <= t + 1e-9) v = k.Num("angle");
-            return v;
+            // turn keys blend: the turn is smooth between two keys (the game gets many short pieces), held before / after
+            if (t <= rk[0].Num("t")) return rk[0].Num("angle");
+            for (int i = 0; i + 1 < rk.Count; i++)
+            {
+                double t0 = rk[i].Num("t"), t1 = rk[i + 1].Num("t");
+                if (t <= t1) return rk[i].Num("angle") + (rk[i + 1].Num("angle") - rk[i].Num("angle")) * (t1 - t0 < 1e-9 ? 1 : (t - t0) / (t1 - t0));
+            }
+            return rk[^1].Num("angle");
         }
         if (Mode(a) == "keys")
         {
@@ -97,6 +102,24 @@ public static class AnimEval
         return (c[^1], 0);
     }
 
+    /// like Along, with the unit direction vector there (x, y, z)
+    public static (double[] P, double[] Dir) AlongV(IList<double[]> c, double d)
+    {
+        for (int i = 1; i < c.Count; i++)
+        {
+            double l = Dist(c[i - 1], c[i]);
+            if (d <= l || i == c.Count - 1)
+            {
+                double f = l < 1e-9 ? 0 : Math.Clamp(d / l, 0, 1);
+                var a = c[i - 1]; var b = c[i];
+                double dx = b[0] - a[0], dy = b[1] - a[1], dz = b[2] - a[2], n = Math.Max(1e-9, Math.Sqrt(dx * dx + dy * dy + dz * dz));
+                return (new[] { a[0] + dx * f, a[1] + dy * f, a[2] + dz * f }, new[] { dx / n, dy / n, dz / n });
+            }
+            d -= l;
+        }
+        return (c[^1], new[] { 0.0, 0.0, 1.0 });
+    }
+
     /// how long one pass takes (seconds); spin: one turn
     public static double Duration(JObj a)
     {
@@ -140,8 +163,8 @@ public static class AnimEval
                     double len = Length(piece), f = t1 - t0 < 1e-6 ? 1 : Math.Clamp((t - t0) / (t1 - t0), 0, 1);
                     var (p, dir) = Along(piece, len * f);
                     if (f >= 1) dir = Along(piece, Math.Max(0, len - 0.01)).Turn;
-                    // the game turns the piece's angle in when the piece starts (one value per piece)
-                    return (p, dir + AngleAt(a, t0) * deg);
+                    // the game turns the piece's angle in when the piece starts (one value per piece); turn keys are smooth
+                    return (p, dir + AngleAt(a, RKeys(a).Count > 0 ? t : t0) * deg);
                 }
                 return (pts[^1], restTurn);
             }

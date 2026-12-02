@@ -90,7 +90,9 @@ public sealed partial class MainForm
         var m = DarkMenu.Make();
         m.ShowCheckMargin = true;
         DarkMenu.Item(m.Items, "Simple layout  (icons on the side)", () => SetSimple(true)).Checked = Simple;
-        DarkMenu.Item(m.Items, "Advanced layout  (all the options)", () => SetSimple(false)).Checked = !Simple;
+        DarkMenu.Item(m.Items, "Advanced layout  (all the options)", () => SetSimple(false)).Checked = !Simple && !TestV1;
+        DarkMenu.Item(m.Items, "Test v1 layout  (new look, 2D map tab first)", () => SetTestV1(true)).Checked = TestV1 && !TestV2;
+        DarkMenu.Item(m.Items, "Test v2 layout  (icon rail + windows you can drag)", () => SetTestV2(true)).Checked = TestV2;
         m.Items.Add(new ToolStripSeparator());
         DarkMenu.Item(m.Items, "⟳  Check for updates", () => CheckUpdates(false));
         DarkMenu.Item(m.Items, "⚙  Where updates come from...", UpdateSource);

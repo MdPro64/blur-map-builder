@@ -8,6 +8,7 @@ public sealed class MapSpec
     public double[] StartLine = null!, FinishLine = null!; public double StartAngle, Width;
     public List<TileSpot> Tiles = new(); public uint TileDefUid; public List<LampSpot> Lamps = new(); public List<AudioSpot> Audio = new();
     public List<PickupSpot> PickupSpots = new(); public List<long>? ListUids;
+    public JObj? Emitters;      // the map (its sounds and effects: Emitters.cs)
 }
 
 public static class GenActorPack
@@ -226,6 +227,7 @@ public static class GenActorPack
             foreach (var s in m.Lamps) if (s.Uid != 0) need.Add((s.Uid, "ElementObjectRecord"));
             foreach (var s in m.Audio) if (s.Uid != 0) need.Add((s.Uid, "AudioEntityProxy"));
             foreach (var s in m.PickupSpots) if (s.Type != null) need.Add((Convert.ToUInt32(s.Type, 16), "PickupType"));
+            foreach (var q in Bmb.Core.Emitters.Uids(m.Emitters)) need.Add(q);
         }
         foreach (var (uid, tname) in need) data = KslfWrite.InsertUid(data, uid, tname, out _);
         var objs = new List<Dictionary<string, int>>();
@@ -263,12 +265,12 @@ public static class GenActorPack
             Edit(o["audio"], PlaceAudio(m.Audio.Count > 0 ? m.Audio : new List<AudioSpot> { new() { X = sl[0], Y = sl[1] - ParkBelow, Z = sl[2] } }));
         }
         // animated objects (docs\object_animation.md): the game's own movers, added to the tiles list
-        if (maps.Any(m => AnimExport.Any(m.Tiles)))
+        if (maps.Any(m => AnimExport.Any(m.Tiles, m.Emitters)))
         {
             data = AnimExport.WithTypes(data, AnimExport.CityPack);
             for (int i = 0; i < maps.Count; i++)
-                if (AnimExport.Any(maps[i].Tiles))
-                    data = AnimExport.Apply(data, objs[i]["tiles"], maps[i].Tiles, (uint)(maps[i].ListUids?.FirstOrDefault() ?? i), AnimExport.Notes.Add);
+                if (AnimExport.Any(maps[i].Tiles, maps[i].Emitters))
+                    data = AnimExport.Apply(data, objs[i]["tiles"], maps[i].Tiles, (uint)(maps[i].ListUids?.FirstOrDefault() ?? i), AnimExport.Notes.Add, maps[i].Emitters);
         }
         SwapUids(data, TileList, TileListAs);
         SwapUids(data, TileList, LampListAs);

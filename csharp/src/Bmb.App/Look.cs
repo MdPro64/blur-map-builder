@@ -75,9 +75,20 @@ public static class Look
     static readonly ToolTip _tip = new() { InitialDelay = 400, ReshowDelay = 100 };
     public static T Tip<T>(T c, string text) where T : Control { _tip.SetToolTip(c, Lang.T(text)); return c; }
 
+    [System.Runtime.InteropServices.StructLayout(System.Runtime.InteropServices.LayoutKind.Sequential)]
+    struct COMBOBOXINFO { public int cbSize; public int l1, t1, r1, b1, l2, t2, r2, b2; public int state; public IntPtr combo, item, list; }
+    [System.Runtime.InteropServices.DllImport("user32.dll")] static extern bool GetComboBoxInfo(IntPtr combo, ref COMBOBOXINFO info);
+    static void DarkList(ComboBox c)
+    {
+        var i = new COMBOBOXINFO { cbSize = System.Runtime.InteropServices.Marshal.SizeOf<COMBOBOXINFO>() };
+        if (GetComboBoxInfo(c.Handle, ref i) && i.list != IntPtr.Zero) SetWindowTheme(i.list, "DarkMode_Explorer", null);
+    }
+
     /// a dark drop-down list (the closed box too)
     public static void DarkCombo(ComboBox c)
     {
+        if (c.IsHandleCreated) DarkList(c);
+        c.HandleCreated += (_, _) => DarkList(c);
         c.DrawMode = DrawMode.OwnerDrawFixed;
         c.DrawItem += (_, e) =>
         {
@@ -121,9 +132,13 @@ public sealed class RoundButton : Button
     /// a small triangle instead of text: -1 left, 1 right
     public int Arrow { get => _arrow; set { _arrow = value; Invalidate(); } }
     int _arrow;
+    /// a drawn icon (RailIcons key) in the middle instead of text
+    public string? VIcon { get => _vi; set { _vi = value; Invalidate(); } }
+    string? _vi;
     protected override void OnPaint(PaintEventArgs e)
     {
         Look.Paint(e.Graphics, this, BackColor, _hot, _down, TextAlign);
+        if (_vi != null) RailIcons.Draw(_vi, e.Graphics, new RectangleF((Width - 16) / 2f, (Height - 16) / 2f, 16, 16), ForeColor);
         if (_arrow == 0) return;
         float cx = Width / 2f, cy = Height / 2f;
         using var b = new SolidBrush(ForeColor);
@@ -203,7 +218,13 @@ public sealed class RoundToggle : CheckBox
     bool _hot;
     public RoundToggle() { SetStyle(ControlStyles.UserPaint | ControlStyles.AllPaintingInWmPaint | ControlStyles.OptimizedDoubleBuffer, true); }
     public override Size GetPreferredSize(Size proposed) => Look.Fit(this, base.GetPreferredSize(proposed));
-    protected override void OnPaint(PaintEventArgs e) => Look.Paint(e.Graphics, this, Checked ? FlatAppearance.CheckedBackColor : BackColor, _hot, false, TextAlign);
+    public string? VIcon { get => _vi; set { _vi = value; Invalidate(); } }
+    string? _vi;
+    protected override void OnPaint(PaintEventArgs e)
+    {
+        Look.Paint(e.Graphics, this, Checked ? FlatAppearance.CheckedBackColor : BackColor, _hot, false, TextAlign);
+        if (_vi != null) RailIcons.Draw(_vi, e.Graphics, new RectangleF((Width - 16) / 2f, (Height - 16) / 2f, 16, 16), ForeColor);
+    }
     protected override void OnCheckedChanged(EventArgs e) { Invalidate(); base.OnCheckedChanged(e); }
     protected override void OnMouseEnter(EventArgs e) { _hot = true; Invalidate(); base.OnMouseEnter(e); }
     protected override void OnMouseLeave(EventArgs e) { _hot = false; Invalidate(); base.OnMouseLeave(e); }

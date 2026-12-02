@@ -436,7 +436,7 @@ Baking 3D pictures... {} / {}  (click = stop) ||| Создание 3D-карти
 3D pictures baked ||| 3D-картинки готовы
 3D pictures baked{} ||| 3D-картинки готовы{}
  ({} without a picture) |||  (без картинки: {})
-REAL SHAPES in the 3D view ||| НАСТОЯЩИЕ ФОРМЫ в 3D виде
+REAL SHAPES in the 3D view ||| НАСТОЯЩИЕ ФОРМЫ в 3D
 Makes a picture of every object (once). Then hover an object in the list to see it. ||| Делает картинку каждого объекта (один раз). Затем наведите на объект в списке.
 On: placed game objects show as their own models. Off: boxes. ||| Вкл: объекты показаны своими моделями. Выкл: коробки.
 Your models (imported .glb) ||| Ваши модели (импорт .glb)
@@ -772,10 +772,9 @@ Imported ||| Импорт
 Top view ||| Сверху
 Add view ||| Добавить вид
 Path scatter (objects along a path) ||| Расстановка объектов по пути
-REAL SHAPES in the 3D view ||| НАСТОЯЩИЕ ФОРМЫ в 3D виде
+REAL SHAPES in the 3D view ||| НАСТОЯЩИЕ ФОРМЫ в 3D
 The body fits {} ({} of its {} points of room used) ||| Кузов помещается в {} (использовано {} из {} точек)
 size x{}, forward {} m, up {} m, turned {}°, wheels {} / {} m ||| размер x{}, вперёд {} м, вверх {} м, поворот {}°, колёса {} / {} м
-FRONT ||| ПЕРЕД
 Hide this panel ||| Скрыть панель
 Show this panel ||| Показать панель
 Blur Map Builder {} is out (you have {}).\nYour maps are kept. The map builder restarts by itself when the update is done. ||| Вышел Blur Map Builder {} (у вас {}).\nВаши карты сохранятся. Редактор сам перезапустится после обновления.
@@ -1145,7 +1144,7 @@ Wall deleted ||| Стена удалена
 Wall cancelled ||| Стена отменена
 Road side walls (solid road edges) ||| Стены по краям дороги (твёрдые края)
 On: the road has solid walls on both sides. Off: cars can drive off the road (e.g. onto a map made of your own .glb models). Draw your own walls with the Wall tool (W) ||| Вкл.: у дороги твёрдые стены с обеих сторон. Выкл.: машины могут съехать с дороги (например, на карту из ваших моделей .glb). Свои стены рисуйте инструментом «Стена» (W)
-Draw a wall (solid, not seen in game) ||| Нарисовать стену (твёрдая, в игре не видна)
+Draw a wall (solid, not seen in game) ||| Нарисовать стену (твёрдая, невидимая)
 Click points on the ground (or on your own models) for a solid wall; Enter / right click = done, Backspace = take a point away, Esc = cancel ||| Кликайте точки на земле (или на своих моделях) для твёрдой стены; Enter / правый клик = готово, Backspace = убрать точку, Esc = отмена
 Remove the last wall ||| Убрать последнюю стену
 Done (Enter) ||| Готово (Enter)
@@ -1277,7 +1276,6 @@ Car skins ||| Скины машин
    (no change) |||    (без изменений)
 Only skins: a quick install (only the skinned cars change). ||| Только скины: быстрая установка (меняются только машины со скинами).
 Tick at least one. ||| Отметьте хотя бы одно.
-Build + install ||| Build + install
 SHARE ||| ОБМЕН
 One file for another player: a map, a car or skins ||| Один файл для другого игрока: карта, машина или скины
 ⇅ Export / Import ||| ⇅ Экспорт / Импорт
@@ -1654,3 +1652,323 @@ Start-up movies: back ||| Ролики при запуске: возвращен
 start-up movies: skipped ||| ролики при запуске: пропущены
 start-up movies: back ||| ролики при запуске: возвращены
 paint colours for imported bodies: still under work. An imported body keeps its own colours (from its .glb) ||| цвета краски для импортированных кузовов: ещё в разработке. Импортированный кузов сохраняет свои цвета (из его .glb)
+
+# ---- 3D tab: Sounds and Particles sub-tabs, Photo mode, key arrows (2.8)
+♪ Sounds ||| ♪ Звуки
+✺ Particles ||| ✺ Частицы
+Place sounds of the game on the map: fixed, or following one of your moving objects ||| Звуки игры на карте: на месте или вслед за вашим движущимся объектом
+Place smoke, fire, sparks, water ... of the game: always on, or started by a trigger box; fixed or on a moving object ||| Дым, огонь, искры, вода ... из игры: всегда или по зоне-триггеру; на месте или на движущемся объекте
+SOUNDS ||| ЗВУКИ
+PARTICLES ||| ЧАСТИЦЫ
+Sounds of the game, placed as small spheres. Click a sphere to pick it, drag it to move it (Ctrl + drag = up / down). ||| Звуки игры в виде маленьких сфер. Щёлкните сферу, чтобы выбрать, тяните, чтобы двигать (Ctrl + тянуть = вверх / вниз).
+Effects of the game (smoke, fire, sparks, water ...) as small spheres. Click one to pick it, drag it to move it (Ctrl + drag = up / down). ||| Эффекты игры (дым, огонь, искры, вода ...) в виде маленьких сфер. Щёлкните, чтобы выбрать, тяните, чтобы двигать (Ctrl + тянуть = вверх / вниз).
+New one: ||| Новый:
+…  click in the 3D view (Esc = cancel, Shift = keep adding) ||| …  щёлкните в 3D-виде (Esc = отмена, Shift = добавлять дальше)
+＋  Add a sound: click in the 3D view ||| ＋  Добавить звук: щёлкните в 3D-виде
+＋  Add an effect: click in the 3D view ||| ＋  Добавить эффект: щёлкните в 3D-виде
+Then click on the ground or on an object where it should be ||| Затем щёлкните по земле или по объекту, где он должен быть
+＋  Add at the middle of the view ||| ＋  Добавить в середине вида
+▶ Play / pause ||| ▶ Пуск / пауза
+Plays the movement of your animated objects, so you see sounds and effects that are attached to them follow ||| Проигрывает движение ваших анимированных объектов, чтобы вы видели, как за ними следуют прикреплённые звуки и эффекты
+On this map: {} ||| На этой карте: {}
+Nothing placed yet. ||| Пока ничего не поставлено.
+PICKED: {} ||| ВЫБРАНО: {}
+Kind: ||| Вид:
+Follows a moving object: ||| Следует за движущимся объектом:
+No: it stays where it is ||| Нет: остаётся на месте
+{} (does not move any more) ||| {} (больше не движется)
+Tip: make an object move first (Animation sub-tab), then it can be picked here. ||| Совет: сначала заставьте объект двигаться (вкладка Анимация), потом его можно выбрать здесь.
+These numbers are where it is when the object stands at its first place. ||| Эти числа — где он находится, когда объект стоит на своём первом месте.
+keeps going ||| работает всегда
+No box yet: until you place one, it runs all the time. ||| Зоны ещё нет: пока вы её не поставите, эффект работает всегда.
+⌖ Show ||| ⌖ Показать
+⧉ Copy ||| ⧉ Копия
+These are sounds the game already has. Some belong to one city and may stay silent on your map: pick the ones that play, and tell us the ones that do not. ||| Это звуки, которые уже есть в игре. Некоторые принадлежат одному городу и могут молчать на вашей карте: выбирайте те, что играют, и сообщите нам о тех, что нет.
+These are effects the game already has. They are drawn by the game, so they only show when you race. ||| Это эффекты, которые уже есть в игре. Их рисует игра, поэтому они видны только в гонке.
+Click one of the spheres (or the list) first ||| Сначала щёлкните одну из сфер (или список)
+Sound added: {} ||| Звук добавлен: {}
+Effect added: {} ||| Эффект добавлен: {}
+Changed to {} ||| Изменено на {}
+Fixed again ||| Снова на месте
+Follows {} ||| Следует за {}
+Runs all the time ||| Работает всегда
+Starts by a trigger box: click on the road to place it ||| Запуск по зоне-триггеру: щёлкните по дороге, чтобы поставить её
+Deleted ||| Удалено
+Copied (moved 6 m to the side) ||| Скопировано (сдвинуто на 6 м в сторону)
+Trigger box placed: the effect starts when your car drives through it ||| Зона поставлена: эффект запускается, когда ваша машина проезжает через неё
+Moved ||| Перемещено
+Moved - Ctrl+Z undoes, Build + install puts it in the game ||| Перемещено - Ctrl+Z отменяет, Сборка + установка кладёт это в игру
+Raise this key 0.5 m (Shift = 5 m, Alt = 0.1 m) ||| Поднять ключ на 0,5 м (Shift = 5 м, Alt = 0,1 м)
+Lower this key 0.5 m (Shift = 5 m, Alt = 0.1 m) ||| Опустить ключ на 0,5 м (Shift = 5 м, Alt = 0,1 м)
+Photo mode ||| Фоторежим
+NORMAL BLUR (Blur.exe) ONLY FOR NOW  (while this window is open) ||| ПОКА ТОЛЬКО ОБЫЧНЫЙ BLUR (Blur.exe)  (пока это окно открыто)
+Free camera in Photo Mode: fly anywhere, any height, through walls ||| Свободная камера в фоторежиме: лети куда угодно, на любой высоте, сквозь стены
+In the game: pause > Photo mode, then fly with the usual keys. While the Map Builder is open it lifts the photo camera's limits in the running game (range, height, walls, speed). Nothing is changed in the game's files: at the next game start the limits are back until this window lifts them again. Blur REBORN has other addresses, so nothing happens there yet. Meant for screenshots and videos in single player: in a race with other people it would show you the road ahead. ||| В игре: пауза > Фоторежим, затем летайте обычными клавишами. Пока открыт Map Builder, он снимает ограничения фотокамеры в запущенной игре (дальность, высота, стены, скорость). Файлы игры не меняются: при следующем запуске ограничения вернутся, пока это окно снова их не снимет. В Blur REBORN другие адреса, поэтому там пока ничего не происходит. Для скриншотов и видео в одиночной игре: в гонке с другими людьми это показало бы вам дорогу впереди.
+Free photo camera: on - start Blur (this window stays open), then pause > Photo mode ||| Свободная фотокамера: включена - запустите Blur (это окно остаётся открытым), затем пауза > Фоторежим
+Free photo camera: off (the game keeps it until its next start) ||| Свободная фотокамера: выключена (игра сохраняет её до следующего запуска)
+Photo mode: the free camera is on for the running game (pause > Photo mode) ||| Фоторежим: свободная камера включена в запущенной игре (пауза > Фоторежим)
+Across (m) ||| Поперёк (м)
+Up from it (m) ||| Вверх от него (м)
+Along (m) ||| Вдоль (м)
+Measured from the object: it turns with it and goes where the object goes. ||| Отсчёт от объекта: поворачивается вместе с ним и едет туда же, куда объект.
+✥ Move ||| ✥ Двигать
+↻ Turn ||| ↻ Повернуть
+Drag the coloured arrows in the 3D view (G) ||| Тяните цветные стрелки в 3D-окне (G)
+Turn from object (°) ||| Поворот от объекта (°)
+Turn (°) ||| Поворот (°)
+Turned ||| Повёрнуто
+■  Stop the effect preview ||| ■  Остановить просмотр эффектов
+▶  Play the effects (a rough look) ||| ▶  Запустить эффекты (примерный вид)
+Shows roughly how each effect looks. The game draws the real one, so it may differ a little when you race ||| Показывает примерный вид каждого эффекта. Настоящий рисует игра, поэтому в гонке он может немного отличаться
+▶  Hear it ||| ▶  Прослушать
+■  Stop ||| ■  Стоп
+Which recording: ||| Какая запись:
+Plays one of the game's recordings for this sound. In the game its own script picks them and loops them, and it gets quieter with distance ||| Играет одну из записей игры для этого звука. В игре их выбирает и зацикливает её скрипт, а вдали звук тише
+The game's sound files were not found, so it can not be played here. ||| Файлы звуков игры не найдены, поэтому здесь его не проиграть.
+This sound can not be played here. ||| Этот звук здесь не проиграть.
+MY OWN SOUND ||| МОЙ СВОЙ ЗВУК
+Use my own sound here ||| Использовать мой звук здесь
+⇩  Import a sound (.wav / .mp3)... ||| ⇩  Импорт звука (.wav / .mp3)...
+A recording to play instead of the game's sound. It is used for every recording of this sound, so keep it short and steady for a loop. Set after Build + install; tell it apart from the game's with Hear it ||| Запись вместо звука игры. Она подставляется во все записи этого звука, поэтому для цикла она должна быть короткой и ровной. Работает после Build + install; отличить от игрового можно кнопкой «Прослушать»
+Plays once, not looping ||| Играет один раз, без повтора
+In the game it comes through Build + install; not heard in the game yet. ||| В игре он появляется после Build + install; в игре пока не слышен.
+Sound (.wav or .mp3) ||| Звук (.wav или .mp3)
+This sound can't be used:  ||| Этот звук не подходит: 
+An animated object is only moved or turned: its size comes from the Objects sub-tab ||| Анимированный объект только двигают и поворачивают: размер задаётся во вкладке «Объекты»
+Key point at {} s picked: move it / turn it with the handles (the blue arrow raises and lowers it). Ctrl+Z undoes ||| Ключевая точка на {} с выбрана: двигайте и поворачивайте её стрелками (синяя стрелка поднимает и опускает). Ctrl+Z отменяет
+Crowds ||| Толпа
+Music ||| Музыка
+Fire and sparks ||| Огонь и искры
+Machines ||| Механизмы
+Vehicles ||| Транспорт
+Nature ||| Природа
+Town ||| Город
+Fire and smoke ||| Огонь и дым
+Sparks and light ||| Искры и свет
+Steam and dust ||| Пар и пыль
+Wind ||| Ветер
+Small crowd ||| Небольшая толпа
+Medium crowd ||| Средняя толпа
+Large crowd ||| Большая толпа
+Party music ||| Музыка вечеринки
+Funfair ||| Парк аттракционов
+Road flare hiss ||| Шипение сигнальной шашки
+Flames ||| Пламя
+Sparks ||| Искры
+Electric arc ||| Электрическая дуга
+Neon sign buzz ||| Гудение неоновой вывески
+Oil derrick ||| Нефтяная качалка
+Crane ||| Кран
+Docks at work ||| Работа порта
+Floodgate ||| Шлюз
+Cafe sign ||| Вывеска кафе
+Helicopter ||| Вертолёт
+Plane ||| Самолёт
+Train engine ||| Локомотив
+Subway train ||| Поезд метро
+Police car ||| Полицейская машина
+Truck cab ||| Кабина грузовика
+Trucks passing ||| Проезжающие грузовики
+Traffic ||| Движение
+Highway ||| Шоссе
+Boat horn ||| Гудок лодки
+Birds ||| Птицы
+Cicadas ||| Цикады
+Church bell ||| Церковный колокол
+Siren ||| Сирена
+Level crossing bell ||| Звонок переезда
+Fire ||| Огонь
+Flames (big) ||| Пламя (большое)
+Flames (lantern) ||| Пламя (фонарь)
+Dark smoke ||| Тёмный дым
+Light smoke ||| Светлый дым
+Dark smoke (thin) ||| Тёмный дым (лёгкий)
+Light smoke (thin) ||| Светлый дым (лёгкий)
+Red smoke ||| Красный дым
+Hand flare ||| Ручной файер
+Factory smoke ||| Дым завода
+City haze ||| Городская дымка
+Welding sparks ||| Искры сварки
+Electric flash ||| Электрическая вспышка
+Fireworks (launcher 1) ||| Фейерверк (пусковая 1)
+Fireworks (launcher 3) ||| Фейерверк (пусковая 3)
+Steam vent ||| Выброс пара
+Small steam ||| Лёгкий пар
+Street steam ||| Уличный пар
+Dust cloud ||| Облако пыли
+Dust (docks) ||| Пыль (порт)
+Rolling mist ||| Стелющийся туман
+Smog ||| Смог
+Helicopter dust ||| Пыль от вертолёта
+Fountain ||| Фонтан
+Boat spray ||| Брызги лодки
+River splashes ||| Брызги реки
+Floodgate spray ||| Брызги шлюза
+Blowing leaves ||| Летящие листья
+Blowing litter ||| Летящий мусор
+Starts when your car drives through an invisible box ||| Запускается, когда ваша машина проезжает через невидимую зону
+Road ||| Дорога
+Branches ||| Ответвления
+Extras ||| Ещё
+View ||| Вид
+Which power-up the Single power-up tool places (keys 1-8) ||| Какой бонус ставит инструмент «Один бонус» (клавиши 1-8)
+click near the road to put a point into it ||| кликните рядом с дорогой, чтобы вставить в неё точку
+click on the road to place a row of power-ups ||| кликните на дороге, чтобы поставить ряд бонусов
+click to place one power-up (keys 1-8 = its type) ||| кликните, чтобы поставить один бонус (клавиши 1-8 = тип)
+click on the road, then beside it, then on the road again ||| кликните на дороге, затем рядом с ней, затем снова на дороге
+click on the road where the split starts, then where it ends ||| кликните на дороге, где разделение начинается, затем где кончается
+click A, then B: the distance between them ||| кликните A, затем B: расстояние между ними
+click points for a wall, Enter = done ||| кликайте точки стены, Enter = готово
+Wheel = zoom   Middle drag = move   F1 = all keys ||| Колесо = масштаб   Средняя кнопка = двигать   F1 = все клавиши
+grid {} m ||| сетка {} м
+{} to fix ||| нужно исправить: {}
+{} to check ||| проверить: {}
+all {} checks OK ||| всё в порядке ({})
+Test v1 layout  (new look, 2D map tab first) ||| Тест v1  (новый вид, сначала вкладка 2D)
+Test v1 layout: new look, only the 2D map tab is done so far. ⚙ > Advanced layout to go back ||| Тест v1: новый вид, пока готова только вкладка 2D. ⚙ > Полный вид, чтобы вернуться
+Row ||| Ряд
+Single ||| Один
+Split ||| Разделение
+More ||| Ещё
+Custom car, Car skins, Game tweaks, Export / Import ||| Своя машина, Скины машин, Настройки игры, Экспорт / Импорт
+Painting {}:  left drag = paint, right drag = remove ||| Рисуем: {}  -  левая кнопка = рисовать, правая = стереть
+Middle drag = move the map   Wheel = zoom ||| Средняя кнопка = двигать карту   Колесо = масштаб
+AI path: the yellow line is where the AI cars drive.  Pen = draw it yourself ||| Путь ИИ: по жёлтой линии едут ИИ.  Перо = нарисовать самому
+Properties ||| Свойства
+Checks ||| Проверки
+Maps ||| Карты
+Windows: show or hide the panels ||| Окна: показать или скрыть панели
+Reset windows ||| Сбросить окна
+Drop a window here ||| Перетащите окно сюда
+Checks  ✔ {} ||| Проверки  ✔ {}
+Checks  ✖ {} ||| Проверки  ✖ {}
+Checks  ⚠ {} ||| Проверки  ⚠ {}
+The map you are working on. Click: pick another map, new, duplicate, rename, delete ||| Карта, над которой вы работаете. Клик: выбрать другую, создать, дублировать, переименовать, удалить
+Windows are back where they started ||| Окна вернулись на место
+Test v2 layout  (icon rail + windows you can drag) ||| Тест v2  (значки слева + окна, которые можно перетаскивать)
+Test v2 layout: icons at the left, windows you can drag. ▤ (bottom left) brings back a closed window. ⚙ > Advanced layout to go back ||| Тест v2: значки слева, окна можно перетаскивать. ▤ (внизу слева) возвращает закрытое окно. ⚙ > Полный вид, чтобы вернуться
+Window layouts ||| Расположения окон
+Classic ||| Обычное
+Two sides ||| С двух сторон
+Side by side ||| Рядом
+Map only ||| Только карта
+Save this arrangement as... ||| Сохранить это расположение как...
+Delete a saved arrangement ||| Удалить сохранённое расположение
+Hide or show all windows   (Tab) ||| Скрыть или показать все окна   (Tab)
+Windows ||| Окна
+Help ||| Справка
+Closed some windows? ||| Закрыли окна?
+Bring them back from this button ||| Верните их с помощью этой кнопки
+Save arrangement ||| Сохранить расположение
+Name of this window arrangement: ||| Название этого расположения окон:
+Window layout '{}' saved ||| Расположение окон '{}' сохранено
+Window layout '{}' loaded ||| Расположение окон '{}' загружено
+Window layout '{}' deleted ||| Расположение окон '{}' удалено
+Windows hidden: the map has all the room. Press Tab to bring them back ||| Окна скрыты: у карты всё место. Нажмите Tab, чтобы вернуть их
+Windows are back ||| Окна вернулись
+Layout of the window ||| Вид окна
+Layout  ▾ ||| Вид  ▾
+▭  Layout  ▾ ||| ▭  Вид  ▾
+Switch the layout of the window and arrange the windows ||| Переключить вид окна и расположить окна
+Settings ||| Настройки
+SETTINGS ||| НАСТРОЙКИ
+How the whole window looks. Your maps are not touched. Pick one, it is kept for the next start. ||| Как выглядит всё окно. Ваши карты не меняются. Выберите вид: он запомнится.
+Simple ||| Простой
+Test v1 ||| Тест v1
+Test v2 ||| Тест v2
+Round icons at the left and only the main tools ||| Круглые значки слева и только основные инструменты
+Every option on one screen, the classic look ||| Все настройки на одном экране, классический вид
+New 2D tab: key chips, folding cards, hint strip ||| Новая вкладка 2D: кнопки с клавишами, сворачиваемые карточки, строка подсказок
+Icon rail and windows you can drag, dock, minimise ||| Значки слева и окна: тащите, стыкуйте, сворачивайте
+In test v2 the panels (Maps, Properties, Checks, Actions) are windows. Drag a title to move it, drop it on another window to join it, ✕ closes it. ||| В тесте v2 панели (Карты, Свойства, Проверки, Действия) - это окна. Тащите заголовок, чтобы двигать; бросьте на другое окно, чтобы соединить; ✕ закрывает.
+Windows: {} ||| Окна: {}
+Language ||| Язык
+The program restarts to change the language. ||| Для смены языка программа перезапустится.
+Updates ||| Обновления
+⟳  Check for updates ||| ⟳  Проверить обновления
+⚙  Where updates come from... ||| ⚙  Откуда берутся обновления...
+Blur Map Builder {} ||| Blur Map Builder {}
+Tab = the next tab     Shift + Tab, or Tab + Space = the previous tab ||| Tab = следующая вкладка     Shift + Tab или Tab + Пробел = предыдущая вкладка
+Ctrl + 1 ... Ctrl + 9 = open a tab     F1 = help for this tab ||| Ctrl + 1 ... Ctrl + 9 = открыть вкладку     F1 = справка по вкладке
+F4 = hide or show all windows (the map gets all the room) ||| F4 = скрыть или показать все окна (карте достаётся всё место)
+Ctrl + S = save     Ctrl + B = build     Ctrl + Z / Ctrl + Y = undo / redo ||| Ctrl + S = сохранить     Ctrl + B = собрать     Ctrl + Z / Ctrl + Y = отменить / вернуть
+Actions ||| Действия
+Hide or show all windows   (F4) ||| Скрыть или показать все окна   (F4)
+Windows hidden: the map has all the room. Press F4 to bring them back ||| Окна скрыты: у карты всё место. Нажмите F4, чтобы вернуть их
+SETTINGS: the layout of the window, the windows, the language, updates, the keys ||| НАСТРОЙКИ: вид окна, окна, язык, обновления, клавиши
+Undo (Ctrl+Z) ||| Отменить (Ctrl+Z)
+📏 Scale ||| 📏 Масштаб
+Shows how big the car is in game: its length, width and height, and a person 1.78 m tall next to it ||| Показывает размер машины в игре: длину, ширину и высоту, и рядом человека ростом 1,78 м
+
+CUSTOM WHEELS ||| СВОИ КОЛЁСА
+Your own wheels (.glb) instead of the game's. They turn and steer like the game's. ||| Ваши колёса (.glb) вместо игровых. Они вращаются и поворачиваются, как игровые.
+⇩ Wheel for all four (.glb) ||| ⇩ Колесо для всех четырёх (.glb)
+⇩ Front wheel (.glb) ||| ⇩ Переднее колесо (.glb)
+⇩ Rear wheel (.glb) ||| ⇩ Заднее колесо (.glb)
+↺ Game wheels ||| ↺ Колёса из игры
+One 3D wheel (.glb) for all four wheels. Make it a single wheel, round, lying like on the car; its size follows the game wheel set in 'Wheels' above ||| Одно 3D-колесо (.glb) для всех четырёх колёс. Это должно быть одно круглое колесо; его размер берётся от игрового колеса, выбранного выше в «Колёса»
+A wheel for the two front wheels ||| Колесо для двух передних колёс
+A wheel for the two rear wheels (the front ones keep theirs) ||| Колесо для двух задних колёс (передние остаются прежними)
+Back to the game's wheels (your wheel .glb is not used) ||| Вернуть игровые колёса (ваш .glb колеса не используется)
+Rear ||| Задние
+Smaller wheel ||| Колесо меньше
+Bigger wheel (x1.00 = as big as the game wheel set in 'Wheels') ||| Колесо больше (x1.00 = размером с игровое колесо, выбранное в «Колёса»)
+↻ Turn ||| ↻ Повернуть
+↻ Turn ({}) ||| ↻ Повернуть ({})
+⇄ Flip ||| ⇄ Перевернуть
+⇄ Flip (on) ||| ⇄ Перевернуть (вкл)
+The wheel comes in lying wrong (its axle is not across the car)? Press to try another direction as the axle ||| Колесо загрузилось не так (его ось не поперёк машины)? Нажмите, чтобы взять другое направление за ось
+Swap the wheel's inside and outside (the rim's face should look out of the car) ||| Поменять внутреннюю и внешнюю стороны колеса (лицо диска должно смотреть наружу)
+Only the shape is yours: the tyre and the rim keep the game's materials (a picture in the .glb is not used). Name the tyre's material 'tyre' (or 'rubber') in your .glb so it is split from the rim; else the outer ring counts as the tyre. ||| Ваша только форма: шина и диск остаются с материалами игры (картинка из .glb не используется). Назовите материал шины 'tyre' (или 'rubber') в вашем .glb, чтобы отделить её от диска; иначе шиной считается внешнее кольцо.
+Car wheel (.glb) ||| Колесо машины (.glb)
+Wheel imported: {} ({} tyre + {} rim triangles, tyre / rim split {}) ||| Колесо загружено: {} (треугольников: шина {} + диск {}, шина / диск разделены {})
+Wheel imported: {} ({} tyre + {} rim triangles, tyre / rim split {}) - NO tyre found: name its tyre material 'tyre', or the outer ring is taken ||| Колесо загружено: {} (треугольников: шина {} + диск {}, шина / диск разделены {}) - шина НЕ найдена: назовите материал шины 'tyre', иначе берётся внешнее кольцо
+The car uses the game's wheels again ||| Машина снова на игровых колёсах
+✔ front: {}   rear: {} ||| ✔ передние: {}   задние: {}
+✔ your wheels: {} (front and rear) ||| ✔ ваши колёса: {} (передние и задние)
+⚠ these wheels have too many triangles for the car model: the game's wheels would be used. Make the wheel smaller in your 3D program (Blender: Decimate), the tyre first. ||| ⚠ у этих колёс слишком много треугольников для модели машины: будут использованы игровые колёса. Упростите колесо в вашей 3D-программе (Blender: Decimate), сначала шину.
+by material name ||| по имени материала
+by radius ||| по радиусу
+# 2026-12-02: beta labels, 3D windows
+▶ Animation - beta ||| ▶ Анимация - бета
+♪ Sounds - beta ||| ♪ Звуки - бета
+✺ Particles - beta ||| ✺ Частицы - бета
+⚠ BETA: animation is still under work. ||| ⚠ БЕТА: анимация ещё в разработке.
+⚠ BETA: sounds are still under work. ||| ⚠ БЕТА: звуки ещё в разработке.
+⚠ BETA: particles are still under work. ||| ⚠ БЕТА: частицы ещё в разработке.
+Object library ||| Библиотека объектов
+Triangle budget ||| Бюджет треугольников
+Location: ||| Локация:
+The location whose lighting you are changing (all its maps share it) ||| Локация, свет которой вы меняете (общий для всех её карт)
+# 2026-12-02: new layout (test v2) in Russian
+Brush size (m) ||| Размер кисти (м)
+Strength. Raise / Lower / Rough: metres per brush stroke step. Smooth / Flatten: how fast ||| Сила. Поднять / Опустить / Неровности: метров за шаг кисти. Сгладить / Выровнять: скорость
+What the hills are made of (look + grip) ||| Из чего сделаны холмы (вид + сцепление)
+Auto texture ||| Авто-текстура
+Paint texture ||| Текстура кисти
+Ground ||| Земля
+Auto hills: builds hills all around the road (the road stays clear) ||| Авто-холмы: строит холмы вокруг дороги (дорога остаётся свободной)
+Clear hills: removes all hills of this map ||| Убрать холмы: удаляет все холмы этой карты
+Objects in this map ||| Объекты на карте
+In test v2 the panels (Maps, Properties, Checks) are windows. Drag a title to move it, drop it on another window to join it, ✕ closes it. ||| В тестовом виде v2 панели (Карты, Свойства, Проверки) подвижные. Тяните за заголовок, бросьте на другую панель, чтобы объединить, ✕ закрывает.
+Triangle budget of this map. Click the title to fold it. The game keeps 64 ground models per map (road, painted surfaces, ramps, bumps and hills share them); one model holds up to about 3,600 triangles ||| Бюджет треугольников карты. Щёлкните заголовок, чтобы свернуть. В игре 64 модели земли на карту (дорога, покрытия, трамплины, бугры и холмы делят их); в одной модели до ~3600 треугольников
+TRIANGLE BUDGET ||| БЮДЖЕТ ТРЕУГОЛЬНИКОВ
+Painted surfaces ||| Покрытия
+Ramps, bumps, hills ||| Трамплины, холмы
+Free models ||| Свободные модели
+Ground triangles used ||| Занято треугольников
+Big-object places used ||| Мест для крупных объектов
+Left ||| Осталось
+of ||| из
+triangles ||| треугольников
+places ||| мест
+both sides ||| с обеих сторон
+Simple layout: the tabs are the icons on the left. ⇄ (bottom of the icons) = all the options ||| Простой вид: вкладки — значки слева. ⇄ (под значками) = все настройки
+Advanced layout: every option. ⚙ > Simple layout to go back ||| Расширенный вид: все настройки. ⚙ > Простой вид — назад
+🛞  CUSTOM WHEELS  - beta, still under work ||| 🛞  СВОИ КОЛЁСА  - бета, ещё в разработке
+CUSTOM WHEELS  - beta, still under work ||| СВОИ КОЛЁСА  - бета, ещё в разработке
+row {} ||| ряд {}
+The body fits ({} of {} points of room used) ||| Кузов помещается (занято {} из {} точек)
+{} m long  ·  {} m wide  ·  {} m high ||| длина {} м  ·  ширина {} м  ·  высота {} м
+Sun + shadows: a low sun with hard shadows on the ground: tilted road shows up lighter or darker ||| Солнце и тени: низкое солнце с резкими тенями на земле, наклон дороги виден светлее или темнее
+FRONT ||| ПЕРЕД
