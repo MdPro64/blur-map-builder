@@ -688,3 +688,5 @@ so Simple / Advanced / test v1 are unchanged. Code: `DockUi.cs` (dock system) + 
 
 (2026-12-02) test v2: 3D Object library / Objects / Triangle budget are dock windows (TestV2View3.cs, saved as "auto3"); Save/Play/Build in the bottom bar (Actions window hidden);
 beta labels (Animation, Sounds, Particles, Custom wheels); dark scroll bar in drop-down lists; Lighting page sized to the window. Builds with 0 errors, NOT run (robot test only before a push).
+
+- 2.8.0 released 2026-12-03 (publish_v280). Full robot English and Russian: 251/252 (Auto bumps, failing since 11-17). Own placed sounds, the custom wheel colour fix and animated-import size / facing are not confirmed in game.
