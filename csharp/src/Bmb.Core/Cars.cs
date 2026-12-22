@@ -536,6 +536,20 @@ public static class CarGlb
     /// how much wider (m) the front / rear wheels sit than the body car's: fit["track"] = front, fit["track_r"] = rear
     /// (a car from before the rear had its own number: the rear follows the front)
     public static double Track(JObj fit, bool rear) => rear && fit.ContainsKey("track_r") ? fit.Num("track_r") : fit.Num("track");
+    /// where an axle sits against the body, in metres from its automatic spot (+ = forward)
+    public static double Axle(JObj fit, bool rear) => (rear ? -0.5 : 0.5) * fit.Num("wb") - fit.Num("fwd");
+
+    /// moves one axle d metres forward (- = back), the other stays where it is against the body. The game only has a wheelbase,
+    /// centred on the car, so: the wheelbase takes all of d and the body (with the car's own exhaust spots) takes half of it back.
+    public static void MoveAxle(JObj car, JObj fit, bool rear, double d)
+    {
+        if (d == 0) return;
+        fit["wb"] = Py.RoundN(fit.Num("wb") + (rear ? -d : d), 3);
+        fit["fwd"] = Py.RoundN(fit.Num("fwd") - d / 2, 3);
+        if (CarExhaust.Of(car) is { } pipes)
+            car["exhaust"] = pipes.Select(p => (object?)new List<object?> { p[0], p[1], Py.RoundN(p[2] - d / 2, 3) }).ToList();
+    }
+
     static readonly Dictionary<int, int> TypeSize = new() { [6] = 12, [0xB] = 4, [8] = 4, [9] = 8, [0xA] = 4 };
     static readonly double[] BuriedBox = { -0.01, -20.0, -0.01, 0.01, -19.99, 0.01 };
     static readonly Regex Level = new("\\x1c\\x00\\x00\\x00(....)(....)\\x01\\x00\\x00\\x00(....)DXT1\\x00\\x00\\x00\\x00\\x03\\x00\\x00\\x00RA\\x00\\x00(....)", RegexOptions.Singleline | RegexOptions.CultureInvariant | RegexOptions.Compiled);
