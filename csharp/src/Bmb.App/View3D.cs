@@ -765,6 +765,8 @@ public sealed partial class View3D
     }
 
     // ---- handles
+    /// the Animation sub-tab shows the move arrows and the turn rings together (a key can move and turn the object)
+    bool BothHandles => AnimTab && Gizmo != "scale";
     (double[] C, double Ln, List<(string Name, double[] End)> Axes, Dictionary<string, (List<double[]> Ring, double[] N)> Rings)? Handles()
     {
         var p = PickOf(Sel);
@@ -802,7 +804,7 @@ public sealed partial class View3D
             var ring = new List<double[]>(49);
             for (int i = 0; i <= 48; i++)
             {
-                double q = 2 * Math.PI * i / 48, cq = Math.Cos(q) * .85 * ln, sq = Math.Sin(q) * .85 * ln;
+                double rr = BothHandles ? .62 : .85, q = 2 * Math.PI * i / 48, cq = Math.Cos(q) * rr * ln, sq = Math.Sin(q) * rr * ln;
                 ring.Add(V(c[0] + cq * u[0] + sq * v[0], c[1] + cq * u[1] + sq * v[1], c[2] + cq * u[2] + sq * v[2]));
             }
             rings[name] = (ring, nv);
@@ -838,9 +840,9 @@ public sealed partial class View3D
             double vx = b.X - a.X, vy = b.Y - a.Y, t = Math.Max(0, Math.Min(1, ((mx - a.X) * vx + (my - a.Y) * vy) / Math.Max(vx * vx + vy * vy, 1e-9)));
             return Math.Sqrt(Math.Pow(mx - a.X - t * vx, 2) + Math.Pow(my - a.Y - t * vy, 2));
         }
-        if (Math.Sqrt(Math.Pow(mx - sc.Value.X, 2) + Math.Pow(my - sc.Value.Y, 2)) < 10 && Gizmo != "rotate") return "centre";
+        if (Math.Sqrt(Math.Pow(mx - sc.Value.X, 2) + Math.Pow(my - sc.Value.Y, 2)) < 10 && (Gizmo != "rotate" || BothHandles)) return "centre";
         string? best = null; double bd = double.MaxValue;
-        if (Gizmo == "rotate")
+        if (Gizmo == "rotate" || BothHandles)
         {
             foreach (var (name, (ring, _)) in rings)
             {
@@ -848,9 +850,9 @@ public sealed partial class View3D
                 if (pts.Any(q => q == null)) continue;
                 double dd = double.MaxValue;
                 for (int i = 0; i + 1 < pts.Count; i++) dd = Math.Min(dd, SegD(pts[i]!.Value, pts[i + 1]!.Value));
-                if (dd < 8 && dd < bd) { bd = dd; best = name; }
+                if (dd < 8 && dd < bd) { bd = dd; best = BothHandles ? "r:" + name : name; }
             }
-            return best;
+            if (!BothHandles || best != null) return best;
         }
         foreach (var (name, end) in axes)
         {
@@ -867,14 +869,14 @@ public sealed partial class View3D
         var h = Handles();
         if (h == null) return;
         var (c, ln, axes, rings) = h.Value;
-        var active = Oper != null ? Oper.Axis : _hot;
+        var active = Oper != null ? (BothHandles && Oper.Kind == "turn" ? "r:" + Oper.Axis : Oper.Axis) : _hot;
         var b = new Batch(); var tri = new Batch();
         GL.glDisable(GL.DEPTH_TEST);
         Rgba Col(string n, Rgba bas) => n == active ? new Rgba(1, .9f, .2f) : bas;
         void Seg(Batch q, double[] a, double[] e, Rgba col) { q.Add((float)a[0], (float)a[1], (float)a[2], col); q.Add((float)e[0], (float)e[1], (float)e[2], col); }
-        if (Gizmo == "rotate")
+        if (Gizmo == "rotate" || BothHandles)
         {
-            var s0 = Screen3(c);
+            var s0 = BothHandles ? null : Screen3(c);
             if (s0 != null)
             {
                 double[]? last = null;
@@ -896,11 +898,12 @@ public sealed partial class View3D
             }
             foreach (var (name, (ring, _)) in rings)
             {
-                for (int i = 0; i + 1 < ring.Count; i++) Seg(b, ring[i], ring[i + 1], Col(name, AxesInfo[name].C));
-                GL.glLineWidth(name == active ? 4 : 2.5f); b.Draw(GL.LINES); b.Clear();
+                string hn = BothHandles ? "r:" + name : name;
+                for (int i = 0; i + 1 < ring.Count; i++) Seg(b, ring[i], ring[i + 1], Col(hn, AxesInfo[name].C));
+                GL.glLineWidth(hn == active ? 4 : 2.5f); b.Draw(GL.LINES); b.Clear();
             }
         }
-        else
+        if (Gizmo != "rotate" || BothHandles)
         {
             foreach (var (name, end) in axes)
             {
@@ -1231,7 +1234,8 @@ public sealed partial class View3D
         var h = HandleAt(x, y);
         if (h != null)
         {
-            string kind = Gizmo switch { "move" => "move", "rotate" => "turn", _ => "scale" };
+            if (h.StartsWith("r:")) { StartOp("turn", h[2..], (x, y), true); return; }
+            string kind = BothHandles ? "move" : Gizmo switch { "move" => "move", "rotate" => "turn", _ => "scale" };
             StartOp(kind, h is "centre" ? null : h, (x, y), true);
             return;
         }
@@ -1465,9 +1469,9 @@ public sealed partial class View3D
                 { if (moved.TryGetValue(j, out int n)) e["link"] = "obj:" + n; else e.Remove("link"); }
     }
 
-    public void SetObjects(List<object?> objs, JObj edits)
+    public void SetObjects(List<object?> objs, JObj edits, Action? also = null)
     {
-        D.Snapshot();
+        D.Snapshot(); also?.Invoke();
         ReLink();
         if (objs.Count > 0) D.Map["objects"] = objs; else D.Map.Remove("objects");
         if (edits.Count > 0) D.Map["edits"] = edits; else D.Map.Remove("edits");

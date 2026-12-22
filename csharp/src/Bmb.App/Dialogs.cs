@@ -77,6 +77,7 @@ VIEW
         var t = new TextBox { Multiline = true, ReadOnly = true, Dock = DockStyle.Fill, ScrollBars = ScrollBars.Vertical, BackColor = Theme.Panel, ForeColor = Theme.Text, BorderStyle = BorderStyle.None, Font = new Font("Consolas", 10f), Text = KeysText().Replace("\r\n", "\n").Replace("\n", "\r\n") };
         var c = new Label { Dock = DockStyle.Bottom, Height = 84, ForeColor = ColorTranslator.FromHtml("#7fd0ff"), Padding = new Padding(8), Text = $"BLUR MAP BUILDER  by MDPRO   -   version {Paths.Version}   (bugs / crash reports: {UiText.Discord} on Discord)\nBlur (c) 2010 Bizarre Creations / Activision - this is a free fan tool, it needs your own copy of the game.\nAmax by the Amax team.   Model layout: BlurImportExport by TimberStalker (github.com/TimberStalker).\nMade with C# and .NET." };
         var b = Theme.Btn("Close", f.Close); b.Dock = DockStyle.Bottom;
+        Look.DarkScroll(t);
         f.Controls.Add(t); f.Controls.Add(c); f.Controls.Add(b);
         f.KeyDown += (_, e) => { if (e.KeyCode == Keys.Escape) f.Close(); };
         f.Show(this);
@@ -125,6 +126,7 @@ VIEW
         var f = new Form { Text = "New version", BackColor = Theme.Bg, ForeColor = Theme.Text, Width = 620, Height = 420, StartPosition = FormStartPosition.CenterParent };
         Look.Dress(f, "update");
         var t = new TextBox { Multiline = true, ReadOnly = true, Dock = DockStyle.Fill, ScrollBars = ScrollBars.Vertical, BackColor = Theme.Field, ForeColor = Theme.Text, BorderStyle = BorderStyle.None, Text = (notes == "" ? "(no notes)" : notes).Replace("\n", "\r\n") };
+        Look.DarkScroll(t);
         var h = new Label { Dock = DockStyle.Top, Height = 54, Padding = new Padding(10, 6, 6, 0), Font = Theme.Bold, ForeColor = Theme.Text, Text = $"Blur Map Builder {tag} is out (you have {Paths.Version}).\nYour maps are kept. The map builder restarts by itself when the update is done." };
         var foot = new FlowLayoutPanel { Dock = DockStyle.Bottom, AutoSize = true, BackColor = Theme.Bg, Padding = new Padding(8) };
         var bar = new ProgressBar { Dock = DockStyle.Bottom, Height = 14, Maximum = 1000, Visible = false };
@@ -192,13 +194,13 @@ VIEW
         if (bad.Count > 0 && !_test && MessageBox.Show(this, string.Join("\n", bad) + "\n\nBuild anyway?", "Problems", MessageBoxButtons.YesNo) != DialogResult.Yes) return;
         DoSave();
         // what to update: the parts not ticked go in as the last install had them
-        var pick = _test ? (true, true, true, true) : PickParts();
+        var pick = _test ? (true, true, true, true, false) : PickParts();
         if (pick == null) return;
-        var (pMaps, pCars, pSkins, pTweaks) = pick.Value;
-        bool skinsOnly = pSkins && !pMaps && !pCars && !pTweaks && File.Exists(Path.Combine(Paths.PackDir, "root.pak"));
+        var (pMaps, pCars, pSkins, pTweaks, pNoMaps) = pick.Value;
+        bool skinsOnly = pSkins && !pMaps && !pCars && !pTweaks && !pNoMaps && File.Exists(Path.Combine(Paths.PackDir, "root.pak"));
         Building = true; _build.Enabled = false; _build.Text = "Building...";
         var lines = new System.Collections.Concurrent.ConcurrentQueue<string>();
-        var opt = new BuildOptions { Log = lines.Enqueue, Maps = pMaps, Cars = pCars, Skins = pSkins, Tweaks = pTweaks };
+        var opt = new BuildOptions { Log = lines.Enqueue, Maps = pMaps, Cars = pCars, Skins = pSkins, Tweaks = pTweaks, RemoveMaps = pNoMaps };
         var log = new Form { Text = "Building", Width = 820, Height = 480, BackColor = Theme.Panel, StartPosition = FormStartPosition.CenterParent };
         Look.Dress(log, "build");
         var stage = new Label { Text = "Starting the build...", Dock = DockStyle.Fill, ForeColor = Color.White, Font = new Font("Segoe UI", 11f, FontStyle.Bold), TextAlign = ContentAlignment.MiddleLeft };
@@ -206,7 +208,8 @@ VIEW
         var head = new Panel { Dock = DockStyle.Top, Height = 34, Padding = new Padding(10, 4, 40, 0) }; head.Controls.Add(stage); head.Controls.Add(pctL);
         var bar = new ProgressBar { Dock = DockStyle.Top, Height = 16, Maximum = 100 };
         var box = new RichTextBox { ReadOnly = true, Dock = DockStyle.Fill, BackColor = ColorTranslator.FromHtml("#0a1424"), ForeColor = ColorTranslator.FromHtml("#4fc3ff"), ScrollBars = RichTextBoxScrollBars.Vertical, BorderStyle = BorderStyle.None, Font = new Font("Consolas", 9), DetectUrls = false };
-        log.Controls.Add(box); log.Controls.Add(bar); log.Controls.Add(head);
+        var logBox = new ScrollHost { Dock = DockStyle.Fill, BackColor = box.BackColor }; logBox.Take(box);
+        log.Controls.Add(logBox); log.Controls.Add(bar); log.Controls.Add(head);
         log.Show(this);
         double expected = 15; try { expected = Math.Max(5, double.Parse(File.ReadAllText(BuildTimeFile), System.Globalization.CultureInfo.InvariantCulture)); } catch (Exception) { }
         int maps = D.TotalMaps, mapsDone = 0; double stagePct = 0;
@@ -235,6 +238,7 @@ VIEW
             bar.Value = (int)pct; pctL.Text = $"{(int)pct} %";
         };
         timer.Start();
+        CrashLog.Step("build started", true);
         Task.Run(() =>
         {
             Exception? err = null;
@@ -265,7 +269,12 @@ VIEW
                     File.Move(dst + ".new", dst, true);
                 }
                 Bmb.Core.Build.InstallBootPak(lines.Enqueue);
-                try { if (opt.Built != null) Installed.Remember(opt.Built, opt); }
+                try
+                {
+                    if (opt.Built != null) Installed.Remember(opt.Built, opt);
+                    var now = World.Load();
+                    Installed.SetLeftOff("maps", !Installed.HasMaps, now); Installed.SetLeftOff("cars", !Installed.HasCars, now);
+                }
                 catch (Exception e) when (e is IOException or UnauthorizedAccessException) { lines.Enqueue("could not keep a copy of what was installed: " + e.Message); }
                 // normal Blur's pack: its own + (if turned on) the skins and the power-up icons; else its own back
                 try { Skins.InstallNormal(lines.Enqueue); }
@@ -300,69 +309,75 @@ VIEW
     }
 
     /// the "what to install" window: maps / cars / skins as cards, the changed ones on. Null = cancelled
-    (bool Maps, bool Cars, bool Skins, bool Tweaks)? PickParts()
+    (bool Maps, bool Cars, bool Skins, bool Tweaks, bool NoMaps)? PickParts()
     {
         (bool Maps, bool Cars, bool Skins) ch;
         try { ch = Installed.Changed(D.World); } catch (Exception) { ch = (true, true, true); }
-        var (f, cm, cc, cs, ct) = PickForm((ch.Maps, ch.Cars, ch.Skins, Installed.TweaksChanged()), (Installed.HasMaps, Installed.HasCars, Installed.HasSkins, Installed.HasTweaks));
-        using (f) return f.ShowDialog(this) == DialogResult.OK ? (cm.On, cc.On, cs.On, ct.On) : null;
+        var (f, cm, cc, cs, ct, rm) = PickForm((ch.Maps, ch.Cars, ch.Skins, Installed.TweaksChanged()), (Installed.HasMaps, Installed.HasCars, Installed.HasSkins, Installed.HasTweaks),
+            (Installed.LeftOff("maps", D.World), Installed.LeftOff("cars", D.World)));
+        using (f) return f.ShowDialog(this) == DialogResult.OK ? (cm.On, cc.On, cs.On, ct.On, !cm.On && rm.Checked) : null;
     }
 
     /// the window itself (also drawn to a picture by the look test)
-    static (Form F, PartCard Maps, PartCard Cars, PartCard Skins, PartCard Tweaks) PickForm((bool Maps, bool Cars, bool Skins, bool Tweaks) ch, (bool Maps, bool Cars, bool Skins, bool Tweaks) had)
+    static (Form F, PartCard Maps, PartCard Cars, PartCard Skins, PartCard Tweaks, CheckBox NoMaps) PickForm((bool Maps, bool Cars, bool Skins, bool Tweaks) ch, (bool Maps, bool Cars, bool Skins, bool Tweaks) had, (bool Maps, bool Cars) leftOff = default)
     {
         var f = new Form
         {
             Text = "Build + install", FormBorderStyle = FormBorderStyle.FixedDialog, MaximizeBox = false, MinimizeBox = false, ShowInTaskbar = false,
-            StartPosition = FormStartPosition.CenterParent, ClientSize = new Size(560, 512), BackColor = Theme.Panel, ForeColor = Theme.Text, Font = new Font("Segoe UI", 10f),
+            StartPosition = FormStartPosition.CenterParent, ClientSize = new Size(560, 540), BackColor = Theme.Panel, ForeColor = Theme.Text, Font = new Font("Segoe UI", 10f),
         };
         f.Controls.Add(new Label { Text = "What do you want to install?", Location = new Point(28, 22), AutoSize = true, Font = new Font("Segoe UI Semibold", 15f), ForeColor = Color.White });
-        f.Controls.Add(new Label { Text = "Turned off = stays in the game as the last install had it.", Location = new Point(30, 58), AutoSize = true, ForeColor = ColorTranslator.FromHtml("#8fa3b8") });
+        f.Controls.Add(new Label { Text = "Turned off = nothing new goes in. What an earlier install put in the game stays.", Location = new Point(30, 58), AutoSize = true, ForeColor = ColorTranslator.FromHtml("#8fa3b8") });
         var cards = new List<PartCard>();
-        PartCard Card(int i, string icon, string title, string what, bool changed, bool had, string where, bool both)
+        PartCard Card(int i, string icon, string title, string what, bool changed, bool had, string where, bool both, bool leftOff = false)
         {
             var c = new PartCard
             {
-                Icon = icon, Title = title, What = what, On = changed || !had, Where = where, WhereColor = both ? Theme.Good : Theme.Orange,
-                Badge = !had ? "FIRST INSTALL" : changed ? "CHANGED" : "NO CHANGE",
+                Icon = icon, Title = title, What = what, On = had ? changed : !leftOff, Where = where, WhereColor = both ? Theme.Good : Theme.Orange,
+                Badge = !had && leftOff ? "NOT INSTALLED" : !had ? "FIRST INSTALL" : changed ? "CHANGED" : "NO CHANGE",
                 BadgeColor = !had ? Theme.Blue : changed ? Theme.Orange : ColorTranslator.FromHtml("#5d6f85"),
                 Location = new Point(28, 96 + i * 82), Size = new Size(504, 70),
             };
             f.Controls.Add(c); cards.Add(c); return c;
         }
-        var cMaps = Card(0, "🗺", "Maps", "Roads, 3D objects, landscape, surface, lighting", ch.Maps, had.Maps, "REBORN ONLY", false);
-        var cCars = Card(1, "🏎", "Custom cars", "Bodies, wheels, sounds, logos, exhaust flames", ch.Cars, had.Cars, "REBORN ONLY", false);
+        var cMaps = Card(0, "🗺", "Maps", "Roads, 3D objects, landscape, surface, lighting", ch.Maps, had.Maps, "REBORN ONLY", false, leftOff.Maps);
+        var cCars = Card(1, "🏎", "Custom cars", "Bodies, wheels, sounds, logos, exhaust flames", ch.Cars, had.Cars, "REBORN ONLY", false, leftOff.Cars);
         var cSkins = Card(2, "🎨", "Car skins", "Your paint on the game's cars", ch.Skins, had.Skins, "REBORN + NORMAL BLUR IF ON", true);
         var cTweaks = PowerupIcons.OnHold ? Card(3, "⚙", "Game tweaks", "AI racers: more, harder, with mods", ch.Tweaks, had.Tweaks, "REBORN ONLY", false)
             : Card(3, "⚙", "Game tweaks", "AI: REBORN only.  Power-up icons: normal Blur too if on", ch.Tweaks, had.Tweaks, "REBORN + NORMAL BLUR IF ON", true);
-        var note = new Label { Location = new Point(30, 420), Size = new Size(500, 24), ForeColor = ColorTranslator.FromHtml("#8fa3b8"), TextAlign = ContentAlignment.MiddleLeft };
+        var noMaps = new CheckBox { Text = "Also take my maps that are in the game out of it", Location = new Point(32, 420), AutoSize = true, ForeColor = Theme.Text, BackColor = Color.Transparent, Visible = false };
+        f.Controls.Add(noMaps);
+        var note = new Label { Location = new Point(30, 446), Size = new Size(500, 24), ForeColor = ColorTranslator.FromHtml("#8fa3b8"), TextAlign = ContentAlignment.MiddleLeft };
         f.Controls.Add(note);
         var cancel = Theme.Btn("Cancel", () => f.DialogResult = DialogResult.Cancel);
-        var ok = Theme.Btn("Install", () => { if (cards.Any(c => c.On)) f.DialogResult = DialogResult.OK; }, Theme.Good);
+        var ok = Theme.Btn("Install", () => { if (cards.Any(c => c.On) || (noMaps.Visible && noMaps.Checked)) f.DialogResult = DialogResult.OK; }, Theme.Good);
         foreach (var b in new[] { ok, cancel }) { b.AutoSize = false; b.Height = 38; b.Font = new Font("Segoe UI Semibold", 10f); }
         ok.Width = 190; cancel.Width = 96;
-        ok.Location = new Point(560 - 28 - ok.Width, 452); cancel.Location = new Point(ok.Left - 10 - cancel.Width, 452);
+        ok.Location = new Point(560 - 28 - ok.Width, 480); cancel.Location = new Point(ok.Left - 10 - cancel.Width, 480);
         f.Controls.Add(ok); f.Controls.Add(cancel);
         f.AcceptButton = ok; f.CancelButton = cancel;
         void Update()
         {
             int n = cards.Count(c => c.On);
-            bool quick = cSkins.On && !cMaps.On && !cCars.On && !cTweaks.On;
-            ok.Text = n == 0 ? "Pick something" : n == 4 ? "⬇  Install all" : quick ? "⚡  Install skins" : $"⬇  Install {n} parts";
-            ok.Enabled = n > 0; ok.BackColor = n > 0 ? Theme.Good : Theme.Glass;
-            note.Text = quick ? "Quick: only the skinned cars change." : n == 0 ? "Turn on at least one." : n == 4 ? "" : "The parts that are off stay as they are in the game.";
-            note.ForeColor = quick ? Theme.Good : n == 0 ? Theme.Warn : ColorTranslator.FromHtml("#8fa3b8");
+            noMaps.Visible = had.Maps && !cMaps.On;
+            bool rem = !cMaps.On && noMaps.Checked;
+            bool quick = !rem && cSkins.On && !cMaps.On && !cCars.On && !cTweaks.On;
+            ok.Text = n == 0 ? (rem ? "Take the maps out" : "Pick something") : n == 4 ? "⬇  Install all" : quick ? "⚡  Install skins" : $"⬇  Install {n} parts";
+            ok.Enabled = n > 0 || rem; ok.BackColor = ok.Enabled ? Theme.Good : Theme.Glass;
+            note.Text = quick ? "Quick: only the skinned cars change." : rem ? "Your maps leave the game. They stay saved in the map builder." : n == 0 ? "Turn on at least one." : n == 4 ? "" : !cMaps.On && !had.Maps ? "No custom map goes into the game." : "The parts that are off stay as they are in the game.";
+            note.ForeColor = quick ? Theme.Good : n == 0 || rem ? Theme.Warn : ColorTranslator.FromHtml("#8fa3b8");
         }
         foreach (var c in cards) c.Changed += Update;
+        noMaps.CheckedChanged += (_, _) => Update();
         Update();
         Look.Dress(f);
-        return (f, cMaps, cCars, cSkins, cTweaks);
+        return (f, cMaps, cCars, cSkins, cTweaks, noMaps);
     }
 
     /// (look test) the install window drawn to a picture
     public static void PickFormPicture(string png)
     {
-        var (f, _, _, _, _) = PickForm((true, false, true, true), (true, true, false, true));
+        var (f, _, _, _, _, _) = PickForm((true, false, true, true), (true, true, false, true));
         using (f)
         {
             f.StartPosition = FormStartPosition.Manual; f.Location = new Point(40, 40); f.Opacity = 0.01;
@@ -388,6 +403,7 @@ VIEW
         if (Play.GameRunning()) { Msg("Blur is running", "Blur is already running - close it first, then press Play again."); return; }
         if (!File.Exists(Play.RebornExe)) { Msg("Blur REBORN", "Blur REBORN.exe is not there yet - start the map builder again (its first-start setup makes it)."); return; }
         if (!File.Exists(Path.Combine(Paths.PackDir, "root.pak"))) { Msg("Build first", "Press Build + install once first: Blur REBORN plays the built maps."); return; }
+        if (lan && !Installed.HasMaps) { Msg("Play", "Your maps are not in the game yet. Press Build + install with Maps turned on first."); return; }
         WriteQuickstart(lan);
         Process.Start(new ProcessStartInfo(Play.RebornExe) { WorkingDirectory = Paths.Game, UseShellExecute = false });
         if (lan)
@@ -432,8 +448,8 @@ VIEW
         if (msg != "") p.Controls.Add(new Label { Text = msg, AutoSize = true, MaximumSize = new Size(460, 0), ForeColor = Theme.Good });
         p.Controls.Add(new Label { Text = "Start the game?", AutoSize = true, ForeColor = Theme.Text, Font = new Font("Segoe UI", 11f, FontStyle.Bold), Margin = new Padding(0, 4, 0, 6) });
         void Go(bool? lan) { f.Close(); if (lan != null) StartGame(lan.Value); }
-        var a = Theme.Btn($"▶  Custom LAN race on  {D.Loc.Str("name")}  >  {D.Map.Str("name")}", () => Go(true), Theme.Orange); a.Font = Theme.Bold; p.Controls.Add(a);
-        p.Controls.Add(new Label { Text = "   the game goes to the LAN lobby on this map by itself", AutoSize = true, ForeColor = ColorTranslator.FromHtml("#9aa8b8") });
+        var a = Theme.Btn($"▶  Custom LAN race on  {D.Loc.Str("name")}  >  {D.Map.Str("name")}", () => Go(true), Theme.Orange); a.Font = Theme.Bold; a.Enabled = _test || Installed.HasMaps; p.Controls.Add(a);
+        p.Controls.Add(new Label { Text = !a.Enabled ? "   no custom map is in the game (Maps was off at the install)" : "   the game goes to the LAN lobby on this map by itself", AutoSize = true, ForeColor = ColorTranslator.FromHtml("#9aa8b8") });
         p.Controls.Add(Theme.Btn("▶  Start the game normally", () => Go(false)));
         var fast = Theme.Check("Fast start: skip the intro movies and \"Press Start\" (both buttons)", Play.Fast, v => Play.Fast = v);
         fast.ForeColor = Theme.Text; fast.Margin = new Padding(3, 8, 3, 4); p.Controls.Add(Look.Tip(fast, "The game skips the Activision / Bizarre movies, the Blur movie and the Press Start screen by itself. The Amax login box still needs you"));
@@ -994,6 +1010,7 @@ static class Program
     [STAThread]
     static int Main(string[] args)
     {
+        CrashLog.Install();
         string exeDir = Path.GetDirectoryName(Environment.ProcessPath ?? AppContext.BaseDirectory)!.TrimEnd('\\');
         bool asked = Lang.Load();
         string? game = Environment.GetEnvironmentVariable("BMB_GAME");
@@ -1003,7 +1020,6 @@ static class Program
         if (i >= 0 && i + 1 < a.Count) game = a[i + 1];
         Application.EnableVisualStyles(); Application.SetCompatibleTextRenderingDefault(false);
         Application.SetHighDpiMode(HighDpiMode.PerMonitorV2);
-        Application.SetUnhandledExceptionMode(UnhandledExceptionMode.CatchException);
         if (a.Contains("--splash-lab")) { Application.Run(new SplashLab()); return 0; }
         if (a.Contains("--pick-look")) { MainForm.PickFormPicture(a[a.IndexOf("--pick-look") + 1]); return 0; }
         if (game == null)
@@ -1012,7 +1028,6 @@ static class Program
             return 1;
         }
         Paths.Init(game, Env("BMB_MAPS"), Env("BMB_WORK"), Env("BMB_PACKS"), Env("BMB_LEVELS"));
-        Application.ThreadException += (_, e) => Crash(e.Exception);
         if (a.Contains("--setup"))
         {
             try { Setup.RunAll(Console.WriteLine, (k, n, l) => Console.WriteLine($"[{k}/{n}] {l}")); return 0; }
@@ -1021,10 +1036,13 @@ static class Program
         if (a.Contains("--tester")) return Tester.Run().GetAwaiter().GetResult();
         if (a.Contains("--update-test")) return UpdateTest(a);
         if (a.Contains("--update-done")) { File.AppendAllText(Path.Combine(exeDir, "update_test.txt"), "the new program started\n"); return 0; }
-        if (!asked && !a.Contains("--selftest") && !a.Contains("--selftest2")) LangWindow.Run();
-        if (!a.Contains("--selftest") && !a.Contains("--selftest2") && !SetupWindow.Run()) return 1;
+        string crash = a.Contains("--crash-test") && Env("BMB_TEST") != null ? a[a.IndexOf("--crash-test") + 1] : "";      // (never runs the setup)
+        if (crash == "" && !asked && !a.Contains("--selftest") && !a.Contains("--selftest2")) LangWindow.Run();
+        if (crash == "" && !a.Contains("--selftest") && !a.Contains("--selftest2") && !SetupWindow.Run()) return 1;
         Directory.CreateDirectory(Paths.Work); Directory.CreateDirectory(Paths.Tracks);
         bool test = a.Contains("--selftest") || a.Contains("--selftest2");
+        if (!test) CrashLog.Running();
+        CrashLog.Test(crash, null);
         var (splash, splashTh) = test ? (null, null) : Splash.Start();
         var f = new MainForm(test);
         if (splash != null) { splash.Ready(); splashTh!.Join(15000); }
@@ -1038,20 +1056,14 @@ static class Program
                 f.Close();
             };
         }
-        Application.Run(f);
-        return 0;
-    }
-
-    static void Crash(Exception e)
-    {
-        try
+        else f.Shown += (_, _) =>
         {
-            Directory.CreateDirectory(Paths.Logs);
-            string name = Path.Combine(Paths.Logs, $"crash_{DateTime.Now:yyyyMMdd_HHmmss}.txt");
-            File.WriteAllText(name, $"Blur Map Builder (C#) {Paths.Version}\ntime: {DateTime.Now}\ngame folder: {Paths.Game}\n\n{e}\n");
-            if (Environment.GetEnvironmentVariable("BMB_TEST") == null) MessageBox.Show($"Sorry, the map builder hit an error.\n\nA report was saved:\n{name}\n\nPlease send that file to {UiText.Discord} on Discord. Your maps are safe (auto-save).", "Blur Map Builder - something went wrong");
-        }
-        catch (Exception) { }
+            CrashLog.LookBack(name => { try { f.BeginInvoke(() => f.LastCrash(name)); } catch (InvalidOperationException) { } });
+            if (crash != "") f.BeginInvoke(() => CrashLog.Test(crash, f));
+        };
+        Application.Run(f);
+        CrashLog.Stopped();
+        return 0;
     }
 
     static string? Env(string k) => Environment.GetEnvironmentVariable(k);

@@ -14,6 +14,7 @@ public static class Terrain
 {
     public const double Step = 8.0, RoadClear = 4.0, RoadBlend = 26.0, MaxHeight = 150.0, Lift = 0.03;
     public const int GridMax = 40, ModelCap = 64, HillCap = 40, BumpCap = 12;
+    public static int CapOf(JObj m) => Layout.MoreRoom(m) ? 2 * ModelCap : ModelCap;
     public static readonly string[] Grounds = { "grass", "drygrass", "dirt", "roughdirt", "gravel", "sand", "rock", "concrete" };
     /// what the Paint tool of the Landscape tab offers
     public static readonly string[] PaintKeys = { "grass", "drygrass", "dirt", "roughdirt", "gravel", "sand", "rock", "concrete", "tarmac" };
@@ -676,7 +677,7 @@ public static class Terrain
         var hs = Heights(m);
         if (hs.Count > 0 && budget > 0)
         {
-            int cap = Math.Min(HillCap, budget);
+            int cap = Math.Min(Layout.MoreRoom(m) ? 2 * HillCap : HillCap, budget);
             double area = Area(hs);
             foreach (double step in new[] { 4.0, 6.0, 8.0, 12.0, 16.0, 24.0, 32.0, 48.0, 64.0 })
             {
@@ -699,7 +700,7 @@ public static class Terrain
 
     /// models the map's road and painted surfaces already use (the rest is the budget for ramps, bumps and hills)
     public static int Budget(JObj m, Road main, Network net) =>
-        ModelCap - RoadMesh.NetworkChunks(m, main).Sum(c => c.Cs.Count) - Surface.OverlayChunks(m, net).Count;
+        CapOf(m) - RoadMesh.NetworkChunks(m, main).Sum(c => c.Cs.Count) - Surface.OverlayChunks(m, net).Count;
 
     // ---- bumps brush (Surface tab) --------------------------------------------------------------------------------
     public static int BumpBrush(JObj m, double x, double z, double radius, bool erase)

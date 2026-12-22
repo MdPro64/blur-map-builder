@@ -20,8 +20,12 @@ public sealed class BudgetChart : Control
 {
     BudgetData _d = new();
     bool _folded;
-    const int Full = 236, Folded = 30;
-    public const int DockedHeight = 212;
+    const int Full = 262, Folded = 30;
+    public const int DockedHeight = 238;
+    /// "More room": twice the ground models and object places for this map (docs/map_limits.md)
+    public readonly CheckBox Room;
+    public Action<bool>? RoomSet;
+    bool _filling;
     bool _inDock;
     /// in a dock window: no title of its own and no folding (the window has both)
     public bool Docked
@@ -34,11 +38,15 @@ public sealed class BudgetChart : Control
     {
         SetStyle(ControlStyles.UserPaint | ControlStyles.AllPaintingInWmPaint | ControlStyles.OptimizedDoubleBuffer | ControlStyles.ResizeRedraw, true);
         Dock = DockStyle.Bottom; Height = Full; BackColor = Theme.Panel; Cursor = Cursors.Default;
-        MouseDown += (_, e) => { if (!_inDock && e.Y < Folded) { _folded = !_folded; Height = _folded ? Folded : Full; Invalidate(); } };
-        Look.Tip(this, "Triangle budget of this map. Click the title to fold it. The game keeps 64 ground models per map (road, painted surfaces, ramps, bumps and hills share them); one model holds up to about 3,600 triangles");
+        Room = Theme.Check("More room in this map (may cause lag)", false, v => { if (!_filling) RoomSet?.Invoke(v); });
+        Room.AutoSize = false; Room.Height = 26; Room.Dock = DockStyle.Bottom; Room.Padding = new Padding(8, 0, 0, 0); Room.ForeColor = Theme.Text; Room.BackColor = Theme.Panel;
+        Look.Tip(Room, "More objects and finer hills than the safe limits. Small models of your own that stand close together (trees, bushes) are joined at the build, which helps, but a full map can still lag in the game. If it lags, untick this or use fewer objects");
+        Controls.Add(Room);
+        MouseDown += (_, e) => { if (!_inDock && e.Y < Folded) { _folded = !_folded; Room.Visible = !_folded; Height = _folded ? Folded : Full; Invalidate(); } };
+        Look.Tip(this, "Triangle budget of this map. Click the title to fold it. A map has 64 ground models, or 128 with More room (road, painted surfaces, ramps, bumps and hills share them); one model holds up to about 3,600 triangles");
     }
 
-    public void Set(BudgetData d) { _d = d; Invalidate(); }
+    public void Set(BudgetData d) { _d = d; _filling = true; Room.Checked = d.Cap > Terrain.ModelCap; _filling = false; Invalidate(); }
 
     static string N(long v) => v.ToString("N0");
 
@@ -130,10 +138,20 @@ public sealed partial class View3D
             {
                 RoadModels = rc.Count, SurfModels = oc.Count, LandModels = ter.Chunks.Count, Ramps = ter.Ramps, Bumps = ter.Bumps, Hills = ter.Hills,
                 RoadTris = StripTris(rc), SurfTris = StripTris(oc), LandTris = StripTris(ter.Chunks),
-                PlacesFree = TileFree, Seen = Tris,
+                PlacesFree = TileFree, PlacesCap = Layout.TileCap(m), Cap = Terrain.CapOf(m), Seen = Tris,
             };
         }
         catch (Exception e) when (e is not OutOfMemoryException) { }
-        _budget?.Set(Bud);
+        if (_budget == null) return;
+        _budget.RoomSet ??= on =>
+        {
+            D.Snapshot();
+            if (on) D.Map["more_room"] = true; else D.Map.Remove("more_room");
+            D.Touched(); Dirty(); Edited?.Invoke(); Ensure();
+            _f.Say(on ? "More room is on: a full map may lag in the game - Ctrl+Z undoes" : "The safe limits are back. Objects over the limit are left out of the build");
+        };
+        _budget.Set(Bud);
+        ScRefresh();
+        if (_obPanel is { IsHandleCreated: true }) _obPanel.BeginInvoke(ObRefresh); else ObRefresh();
     }
 }

@@ -28,7 +28,7 @@ public static class Installed
     public static bool TweaksChanged() { try { return !HasTweaks || TweaksState(Paths.Data) != TweaksState(TweaksDir); } catch (Exception) { return true; } }
 
     /// the data folder the build reads the tweaks from: the current ones (null), or (not ticked) the last install's copy
-    public static string? TweaksFrom(BuildOptions opt) => !opt.Tweaks && HasTweaks ? TweaksDir : null;
+    public static string? TweaksFrom(BuildOptions opt) => !opt.Tweaks ? TweaksDir : null;
 
     /// the tweaks as they are now become the installed copy (the pictures keep their file time)
     public static void RememberTweaks()
@@ -74,29 +74,39 @@ public static class Installed
         var w = Share.Copy(world);
         if (!opt.Maps)
         {
-            if (HasMaps) { w["locations"] = Json.Load(MapsFile); opt.Log("maps: not ticked - the maps of the last install are built again (unchanged)"); }
-            else opt.Log("maps: not ticked, but there is no copy of an earlier install yet - the current maps are used");
+            if (HasMaps && !opt.RemoveMaps) { w["locations"] = Json.Load(MapsFile); opt.Log("maps: not ticked - the maps of the last install are built again (unchanged)"); }
+            else { w["locations"] = new List<object?>(); opt.Log(opt.RemoveMaps ? "maps: taken out of the game" : "maps: not ticked and never installed - no custom map goes into the game"); }
         }
         if (!opt.Cars)
         {
             if (HasCars) { w["cars"] = Json.Load(CarsFile); opt.Log("cars: not ticked - the cars of the last install are built again (unchanged)"); }
-            else opt.Log("cars: not ticked, but there is no copy of an earlier install yet - the current cars are used");
+            else { w["cars"] = new List<object?>(); opt.Log("cars: not ticked and never installed - no custom car goes into the game"); }
         }
-        if (!opt.Skins && !HasSkins) opt.Log("skins: not ticked, but there is no copy of an earlier install yet - the current skins are used");
+        if (!opt.Skins && !HasSkins) opt.Log("skins: not ticked and never installed - no skin goes into the game");
         return w;
     }
 
     /// the folder the build reads the skins from: the current ones, or (not ticked) the last install's copy
-    public static string? SkinsFrom(BuildOptions opt) => !opt.Skins && HasSkins ? SkinDir : null;
+    public static string? SkinsFrom(BuildOptions opt) => !opt.Skins ? SkinDir : null;
 
-    /// after a good install: the parts that went in become the new copies
+    // a part left off that was never installed: it stays off by itself in the next install windows, until it is changed
+    static string SkipFile(string part) => Path.Combine(Dir, part + ".left_off");
+    static string StateOf(string part, JObj world) => Pak.Crc32Of(System.Text.Encoding.UTF8.GetBytes(Key(part == "maps" ? world["locations"] : world["cars"] ?? new List<object?>()))).ToString();
+    public static bool LeftOff(string part, JObj world) { try { return File.Exists(SkipFile(part)) && File.ReadAllText(SkipFile(part)) == StateOf(part, world); } catch (IOException) { return false; } }
+    public static void SetLeftOff(string part, bool off, JObj world)
+    {
+        try { if (off) { Directory.CreateDirectory(Dir); File.WriteAllText(SkipFile(part), StateOf(part, world)); } else File.Delete(SkipFile(part)); }
+        catch (Exception e) when (e is IOException or UnauthorizedAccessException) { }
+    }
+
+    /// after a good install: the parts that went in become the new copies (a part that did not go in has none)
     public static void Remember(JObj builtWorld, BuildOptions opt)
     {
         Directory.CreateDirectory(Dir);
-        Json.Save(builtWorld["locations"], MapsFile);
-        Json.Save(builtWorld["cars"] ?? new List<object?>(), CarsFile);
-        if (opt.Skins || !HasSkins) RememberSkins();
-        if (opt.Tweaks || !HasTweaks) RememberTweaks();
+        if (opt.Maps || (HasMaps && !opt.RemoveMaps)) Json.Save(builtWorld["locations"], MapsFile); else File.Delete(MapsFile);
+        if (opt.Cars || HasCars) Json.Save(builtWorld["cars"] ?? new List<object?>(), CarsFile);
+        if (opt.Skins) RememberSkins();
+        if (opt.Tweaks) RememberTweaks();
     }
 
     /// the skins as they are now (their list + the pictures that are on) become the installed copy

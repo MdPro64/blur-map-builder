@@ -200,7 +200,6 @@ Reset ||| Сбросить
 Lap track (the end joins the start) ||| Круговая (конец соединён со стартом)
 Laps ||| Круги
 Auto bridges where the road crosses ||| Авто-мосты на пересечениях
-Obstacles (containers, barrels) ||| Препятствия (контейнеры, бочки)
 Power-ups: {} items ||| Бонусов: {}
 Power-ups: automatic ||| Бонусы: автоматически
 Rows every ||| Ряды каждые
@@ -209,7 +208,8 @@ Auto rows ||| Авто-ряды
 Clear all ||| Убрать все
 Reverse ||| Обратно
 Mirror ||| Зеркало
-AUTO SCENERY (made at every build) ||| АВТО-ОКРУЖЕНИЕ (при каждой сборке)
+Auto scenery ||| Авто-окружение
+The builder places these by itself at every build ||| Программа сама расставляет это при каждой сборке
 Ships (horizon) ||| Корабли (горизонт)
 Cranes ||| Краны
 Ferris wheel + radio mast ||| Колесо обозрения и мачта
@@ -572,7 +572,7 @@ Add {} objects ||| Добавить объектов: {}
 Draw a path: at least 2 points. ||| Нарисуйте путь: минимум 2 точки.
 Now pick objects in the library on the left. ||| Теперь выберите объекты в библиотеке слева.
 Pink = where they go. Change the numbers, then Add. ||| Розовое = куда встанут. Измените числа и нажмите Добавить.
-Pink = where they go. RED = {} that do NOT fit: a map has 144 places for big objects (road pieces use some; each of your own models needs one place per piece). Only the pink ones are added - fewer copies (bigger Every / lower Fill) or smaller models help. ||| Розовое = куда встанут. КРАСНОЕ = {} НЕ помещаются: на карте 144 места для больших объектов. Добавятся только розовые - уменьшите число копий или модели.
+Pink = where they go. RED = {} that do NOT fit: a map has {} places for big objects (road pieces use some; each of your own models needs one place per piece). Only the pink ones are added - fewer copies (bigger Every / lower Fill) or smaller models help. ||| Розовое = куда встанут. КРАСНОЕ = {} НЕ помещаются: на карте мест: {}, для больших объектов. Добавятся только розовые - уменьшите число копий или модели.
 Added {} objects (Ctrl+Z takes them all away). Draw the next path, or Close. ||| Добавлено объектов: {} (Ctrl+Z уберёт все). Рисуйте следующий путь или Закрыть.
 {} point(s), {} m ||| точек {}, {} м
 (breakable objects keep their size) ||| (разрушаемые объекты сохраняют размер)
@@ -737,7 +737,10 @@ Blur Map Builder - first start ||| Blur Map Builder - первый запуск
 Setting up the map builder from YOUR game files (only the first time) ||| Настройка редактора из ВАШИХ файлов игры (только в первый раз)
 Blur.exe and the game's own files are not changed. Takes a few minutes. ||| Blur.exe и файлы игры не меняются. Займёт несколько минут.
 Blur Map Builder - something went wrong ||| Blur Map Builder - что-то пошло не так
-Sorry, the map builder hit an error.\n\nA report was saved:\n{}\n\nPlease send that file to {} on Discord. Your maps are safe (auto-save). ||| Извините, в редакторе произошла ошибка.\n\nОтчёт сохранён:\n{}\n\nОтправьте файл {} в Discord. Ваши карты целы (автосохранение).
+Sorry, the map builder hit an error.\n\nA report was saved:\n{}\n\nPlease send that file to {} on Discord. Your maps are safe (auto-save).\n\nOpen the folder with the report? ||| Извините, в редакторе произошла ошибка.\n\nОтчёт сохранён:\n{}\n\nОтправьте этот файл {} в Discord. Ваши карты в безопасности (автосохранение).\n\nОткрыть папку с отчётом?
+Sorry, the map builder has to close.\n\nA report was saved:\n{}\n\nPlease send that file to {} on Discord. Your maps are safe (auto-save). ||| Извините, редактор карт вынужден закрыться.\n\nОтчёт сохранён:\n{}\n\nОтправьте этот файл {} в Discord. Ваши карты в безопасности (автосохранение).
+Sorry, the map builder has to close.\n\n{} ||| Извините, редактор карт вынужден закрыться.\n\n{}
+The map builder closed by itself last time.\n\nA report was saved:\n{}\n\nPlease send that file to {} on Discord. Your maps are safe (auto-save).\n\nOpen the folder with the report? ||| В прошлый раз редактор карт закрылся сам.\n\nОтчёт сохранён:\n{}\n\nОтправьте этот файл {} в Discord. Ваши карты в безопасности (автосохранение).\n\nОткрыть папку с отчётом?
 Put this program into your Blur folder (next to Blur.exe), or start it with --game "<Blur folder>". ||| Положите программу в папку Blur (рядом с Blur.exe) или запустите с --game "<папка Blur>".
 BLUR MAP BUILDER  by MDPRO   -   version {}   (bugs / crash reports: {} on Discord)\nBlur (c) 2010 Bizarre Creations / Activision - this is a free fan tool, it needs your own copy of the game.\nAmax by the Amax team.   Model layout: BlurImportExport by TimberStalker (github.com/TimberStalker).\nMade with C# and .NET. ||| BLUR MAP BUILDER  от MDPRO   -   версия {}   (ошибки: {} в Discord)\nBlur (c) 2010 Bizarre Creations / Activision - бесплатный фанатский инструмент, нужна ваша копия игры.\nAmax от команды Amax.   Формат моделей: BlurImportExport от TimberStalker (github.com/TimberStalker).\nСделано на C# и .NET.
 Language ||| Язык
@@ -1309,7 +1312,6 @@ Imported the car '{}'{}. See it in the Custom car tab; Build + install to drive 
 Exported {} skin picture(s) of the {} to {} ||| Экспортировано картинок скинов: {}, машина {}, в {}
 Imported {} skin picture(s) of the {}. See them in the Car skins tab; Build + install (or Build skins) to see them in game. ||| Импортировано картинок скинов: {}, машина {}. Они во вкладке Car skins; Build + install (или Build skins), чтобы увидеть в игре.
 EXPORT / IMPORT: one file for another player - a map (with its pictures, 3D models and sky), a custom car (with its body, sounds and logo) or skins ||| ЭКСПОРТ / ИМПОРТ: один файл для другого игрока - карта (с картинками, 3D-моделями и небом), своя машина (с кузовом, звуками и логотипом) или скины
-Turned off = stays in the game as the last install had it. ||| Выключено = остаётся в игре как при прошлой установке.
 Maps ||| Карты
 Roads, 3D objects, landscape, surface, lighting ||| Дороги, 3D-объекты, рельеф, покрытие, освещение
 Custom cars ||| Свои машины
@@ -1528,7 +1530,7 @@ Pause ||| Пауза
 Play / pause the preview (Space) ||| Играть / пауза просмотра (Пробел)
 Stop and go back to the start ||| Остановить и вернуться в начало
 Key here ||| Ключ здесь
-Add a key at the time marker for each row whose stopwatch is on (keyframes only) ||| Добавить ключ на метке времени для каждой строки с включённым секундомером (только ключи)
+Add a key at the time marker for each row whose stopwatch is on (none on: Position and Rotation turn on) ||| Добавить ключ на метке времени для каждой строки с включённым секундомером (если ни один не включён: включаются Положение и Поворот)
 Delete key ||| Удалить ключ
 Delete the selected keys (Delete) ||| Удалить выбранные ключи (Delete)
 Show the whole animation in the timeline ||| Показать всю анимацию на шкале
@@ -1953,7 +1955,7 @@ Auto hills: builds hills all around the road (the road stays clear) ||| Авто
 Clear hills: removes all hills of this map ||| Убрать холмы: удаляет все холмы этой карты
 Objects in this map ||| Объекты на карте
 In test v2 the panels (Maps, Properties, Checks) are windows. Drag a title to move it, drop it on another window to join it, ✕ closes it. ||| В тестовом виде v2 панели (Карты, Свойства, Проверки) подвижные. Тяните за заголовок, бросьте на другую панель, чтобы объединить, ✕ закрывает.
-Triangle budget of this map. Click the title to fold it. The game keeps 64 ground models per map (road, painted surfaces, ramps, bumps and hills share them); one model holds up to about 3,600 triangles ||| Бюджет треугольников карты. Щёлкните заголовок, чтобы свернуть. В игре 64 модели земли на карту (дорога, покрытия, трамплины, бугры и холмы делят их); в одной модели до ~3600 треугольников
+Triangle budget of this map. Click the title to fold it. A map has 64 ground models, or 128 with More room (road, painted surfaces, ramps, bumps and hills share them); one model holds up to about 3,600 triangles ||| Бюджет треугольников карты. Щёлкните заголовок, чтобы свернуть. На карте 64 модели земли, с «Больше места» 128 (дорога, покрытия, трамплины, бугры и холмы делят их); в одной модели до ~3600 треугольников
 TRIANGLE BUDGET ||| БЮДЖЕТ ТРЕУГОЛЬНИКОВ
 Painted surfaces ||| Покрытия
 Ramps, bumps, hills ||| Трамплины, холмы
@@ -1974,3 +1976,102 @@ The body fits ({} of {} points of room used) ||| Кузов помещается
 {} m long  ·  {} m wide  ·  {} m high ||| длина {} м  ·  ширина {} м  ·  высота {} м
 Sun + shadows: a low sun with hard shadows on the ground: tilted road shows up lighter or darker ||| Солнце и тени: низкое солнце с резкими тенями на земле, наклон дороги виден светлее или темнее
 FRONT ||| ПЕРЕД
+Key here is for keyframes: switch this object to ◆ Keys first (right) ||| «Ключ здесь» - для ключей: сначала переключите объект на ◆ Ключи (справа)
+Rotation (X / Y / Z) ||| Поворот (X / Y / Z)
+Turn Y (°) ||| Поворот Y (°)
+Tilt X (°) ||| Наклон X (°)
+Tilt Z (°) ||| Наклон Z (°)
+A path only turns around the up axis: switch to ◆ Keys to tilt (X / Z) ||| Путь поворачивает только вокруг вертикальной оси: для наклона (X / Z) переключите на ◆ Ключи
+At least 2 position keys (or 2 rotation keys) are needed before it moves in the game. ||| Чтобы объект двигался в игре, нужно хотя бы 2 ключа положения (или 2 ключа поворота).
+⚠ Tilt (X / Z) shows here only for now: the game build leaves it out (the object moves + turns as before). ||| ⚠ Наклон (X / Z) пока виден только здесь: в игру он не попадает (объект движется и поворачивается как раньше).
+Bank (Z tilt): in the game it flies like Amboy's planes - it faces the way it moves (climbs tilt the nose) and banks with your Z keys. Turn (Y) and X tilt keys are not used in the game. ||| Крен (наклон Z): в игре объект летит как самолёты в Амбое - смотрит по направлению движения (при подъёме нос задирается) и кренится по вашим ключам Z. Ключи поворота (Y) и наклона X в игре не используются.
+⚠ Tilt (X / Z) shows here only: the game can bank (Z) an object that moves through 2+ position keys; X tilt is left out. ||| ⚠ Наклон (X / Z) виден только здесь: игра может кренить (Z) объект, который движется через 2+ ключа положения; наклон X не используется.
+Classic layout  (tabs on top) ||| Классический вид  (вкладки сверху)
+Modern layout  (icon rail at the left) ||| Современный вид  (значки слева)
+▤  Windows ||| ▤  Окна
+Settings: layout, windows, updates, language ||| Настройки: вид, окна, обновления, язык
+Modern layout: tabs are the icons at the left. ▤ (bottom left) brings back a closed window ||| Современный вид: вкладки - это значки слева. ▤ (внизу слева) возвращает закрытое окно
+Classic layout: tabs on top. ⚙ > Windows brings back a closed window ||| Классический вид: вкладки сверху. ⚙ > Окна возвращает закрытое окно
+Bring them back from ⚙ > Windows ||| Верните их через ⚙ > Окна
+Standard ||| Стандартное
+Modern ||| Современный
+The tabs on top, Save / Play / Build at the top right. Windows you can drag, dock, minimise ||| Вкладки сверху, Сохранить / Играть / Собрать справа вверху. Окна можно перетаскивать, закреплять, сворачивать
+Icon rail at the left, Save / Play / Build at the bottom. The same windows ||| Значки слева, Сохранить / Играть / Собрать внизу. Те же окна
+Obstacles ||| Препятствия
+Where ||| Где
+Everywhere ||| Везде
+Left side ||| Слева
+Middle ||| Посередине
+Right side ||| Справа
+Mixed ||| Разные
+One thing ||| Один предмет
+Small group ||| Небольшая группа
+Slalom ||| Слалом
+Gate (drive between) ||| Ворота (проезд между)
+Containers ||| Контейнеры
+Concrete barriers ||| Бетонные барьеры
+Parked cars and vans ||| Стоящие машины и фургоны
+Skips and big crates ||| Мусорные баки и большие ящики
+Barrels ||| Бочки
+Cones ||| Конусы
+Crates and pallets ||| Ящики и поддоны
+Tyres ||| Шины
+＋ My own object ||| ＋ Свой объект
+Then click an object in the Object library: it joins the automatic obstacles ||| Затем щёлкните объект в библиотеке: он добавится к автоматическим препятствиям
+✖ Forget mine ||| ✖ Убрать мои
+Solid: big things stop a car ||| Твёрдые: большие предметы останавливают машину
+On: containers, barriers, vehicles and skips stand like a wall. Off: cars push them away or break them. Barrels, cones, crates and tyres always break or roll away ||| Вкл.: контейнеры, барьеры, машины и баки стоят как стена. Выкл.: машины их отталкивают или ломают. Бочки, конусы, ящики и шины всегда ломаются или откатываются
+✔ Place them ||| ✔ Расставить
+🎲 Other places ||| 🎲 Другие места
+Takes the automatic ones away and puts new ones somewhere else ||| Убирает автоматические и ставит новые в других местах
+From the library ||| Из библиотеки
+🎯 Look at it ||| 🎯 Показать
+✖ Delete picked ||| ✖ Удалить выбранные
+✖ Remove all ||| ✖ Убрать все
+Red on the AI path tab = stops a car, orange = breaks or rolls away. The AI drives around both. ||| Красное на вкладке пути ИИ = останавливает машину, оранжевое = ломается или откатывается. ИИ объезжает и то и другое.
+The old Obstacles tick of the map tab: containers, barriers and barrels at fixed places, made at the build. You can not move them ||| Старая галочка «Препятствия» с вкладки карты: контейнеры, барьеры и бочки на постоянных местах, создаются при сборке. Их нельзя двигать
+No obstacles on the road ||| На дороге нет препятствий
+{} stop a car, {} break or roll away ||| {} останавливают машину, {} ломаются или откатываются
+Now click an object in the Object library ||| Теперь щёлкните объект в библиотеке
+Tick at least one kind of obstacle first ||| Сначала отметьте хотя бы один вид препятствий
+No free place found: the road is too narrow, too steep or already full ||| Свободное место не найдено: дорога слишком узкая, крутая или уже занята
+{} automatic obstacles placed - Ctrl+Z undoes ||| Расставлено автоматически: {} - Ctrl+Z отменяет
+Could not place obstacles: {} ||| Не удалось расставить препятствия: {}
+There is nothing to remove ||| Убирать нечего
+{} obstacles removed - Ctrl+Z undoes ||| Убрано препятствий: {} - Ctrl+Z отменяет
+Pick one in the list first ||| Сначала выберите в списке
+■ red = stops a car   ■ orange = breaks or rolls away ||| ■ красное = останавливает машину   ■ оранжевое = ломается или откатывается
+The safe limits are back. Objects over the limit are left out of the build ||| Снова безопасные пределы. Лишние объекты не попадут в сборку
+Turned off = nothing new goes in. What an earlier install put in the game stays. ||| Выключено = ничего нового не ставится. То, что уже установлено в игру, остаётся.
+Also take my maps that are in the game out of it ||| Также убрать из игры мои карты, которые в ней есть
+Take the maps out ||| Убрать карты
+Your maps leave the game. They stay saved in the map builder. ||| Ваши карты уберутся из игры. В программе они останутся.
+No custom map goes into the game. ||| Своя карта в игру не ставится.
+NOT INSTALLED ||| НЕ УСТАНОВЛЕНО
+no custom map is in the game (Maps was off at the install) ||| в игре нет своей карты (при установке карты были выключены)
+Your maps are not in the game yet. Press Build + install with Maps turned on first. ||| Ваших карт ещё нет в игре. Сначала нажмите «Собрать + установить» с включёнными картами.
+1  WHAT ||| 1  ЧТО
+2  WHERE ||| 2  ГДЕ
+3  GO ||| 3  ГОТОВО
+How many ||| Сколько
+Placing again replaces the automatic ones. Things you placed by hand stay. ||| Повторная расстановка заменяет автоматические. Поставленное вручную остаётся.
+CLICK WHAT YOU WANT, THEN CLICK ON THE ROAD ||| ВЫБЕРИТЕ ПРЕДМЕТ И ЩЁЛКНИТЕ ПО ДОРОГЕ
+Press Esc or the orange button to stop. Move, turn or delete one like any other object (G, R, Delete). ||| Esc или оранжевая кнопка - закончить. Двигать, поворачивать и удалять - как любой другой объект (G, R, Delete).
+Now click on the road ||| Теперь щёлкните по дороге
+Automatic ||| Автоматически
+By hand ||| Вручную
+On the road ||| На дороге
+automatic ||| автоматически
+by hand ||| вручную
+placed object ||| обычный объект
+the builder's old fixed set ||| старый набор программы
+Also the builder's old fixed set ||| Также старый набор программы
+✖ Remove automatic ||| ✖ Убрать автоматич.
+✖ Delete all ||| ✖ Удалить все
+Everything in the On the road list goes: automatic, placed by hand, normal objects on the road, and the builder's old fixed set. Ctrl+Z brings it back ||| Удаляется всё из списка «На дороге»: автоматические, поставленные вручную, обычные объекты на дороге и старый набор программы. Ctrl+Z возвращает
+All obstacles removed - Ctrl+Z undoes ||| Все препятствия убраны - Ctrl+Z отменяет
+More room in this map (may cause lag) ||| Больше места на карте (возможны лаги)
+More room is on: a full map may lag in the game - Ctrl+Z undoes ||| «Больше места» включено: заполненная карта может тормозить в игре - Ctrl+Z отменяет
+More objects and finer hills than the safe limits. Small models of your own that stand close together (trees, bushes) are joined at the build, which helps, but a full map can still lag in the game. If it lags, untick this or use fewer objects ||| Больше объектов и более точные холмы, чем в безопасных пределах. Ваши маленькие модели, стоящие рядом (деревья, кусты), при сборке объединяются, это помогает, но заполненная карта всё равно может тормозить. Если тормозит, снимите галочку или уменьшите число объектов
+ℹ front and rear wheels are different files: the rims show one plain colour. Use one .glb for all four wheels to see its pictures ||| ℹ у передних и задних колёс разные файлы: диски одного цвета. Возьмите один .glb для всех четырёх колёс, чтобы видеть его картинки
+ℹ the rim has too many triangles to show its pictures: it shows one plain colour. Make it smaller in Blender - Decimate ||| ℹ в диске слишком много треугольников для картинок: он будет одного цвета. Упростите его в Blender - Decimate

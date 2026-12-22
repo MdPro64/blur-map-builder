@@ -690,3 +690,123 @@ so Simple / Advanced / test v1 are unchanged. Code: `DockUi.cs` (dock system) + 
 beta labels (Animation, Sounds, Particles, Custom wheels); dark scroll bar in drop-down lists; Lighting page sized to the window. Builds with 0 errors, NOT run (robot test only before a push).
 
 - 2.8.0 released 2026-12-03 (publish_v280). Full robot English and Russian: 251/252 (Auto bumps, failing since 11-17). Own placed sounds, the custom wheel colour fix and animated-import size / facing are not confirmed in game.
+
+## 2026-12-20: to-do points 2, 3, 8
+
+- Point 2: "Key here" (and G / R) make keys with no stopwatch on (Key here turns Position + Rotation on). User checked: works.
+- Point 8: Custom car tab: the last line has room above the status bar; the preview hint is 72 px high (a size that follows
+  its text made the buttons above it jump: the preview redraw sets the text again).
+- Point 3: rotation keys on all axes. Rotation keys have optional "rx" / "rz" (tilt, degrees) next to "angle"; the X / Z
+  rings record them, the key editor has Tilt X / Z, the preview tilts (AnimEval.TiltAt). In the Animation sub-tab the
+  move arrows and the turn rings show together. Export: an object whose keys tilt gets `RotTransMovementComponent`
+  and a script of `MovementMoveAndAlignTo` {Actor = a marker SplineActor at the pose, Time, MovementType} every 0.25 s.
+  Both types are in Blur.exe / REBORN but in no city pack, so their schema entries are made in KslfBuild.AddLike
+  (like TranslatorMovementComponent / MovementSpinUpYAxis). Only added when a map has a tilting object; yaw-only keys
+  still use the game-tested path mover. Dry build read back OK. NOT GAME-TESTED: experiment (facing, scale, loop).
+- 2026-12-20 game test (REBORN, imported plane in 11 pieces, bank keys rz): the object did NOT show. The tilting mover
+  is now OFF (AnimExport.TiltOn, BMB_TILT=1 for tests): tilt keys stay in the editor + preview, the build leaves them
+  out (log line) and uses the tested path mover. Checked: schema "unk" is 0 for every type (not a name check), the mover
+  type is a normal registered component. Cause unknown (runtime). Proven alternative for banking: Amboy's plane =
+  IntelligentSplineFollowerMovementComponent on a SplineActor whose knotData has MovementControlData {distance,
+  ControlMessages: SplineCtrl_SetBankAngle_Message {Angle, ReturnAngle}} + SplineCtrl_SetSpeed_Message. Bank (Z) only.
+- 2026-12-20 BANKING built (NOT game-tested): keys with a Z tilt + 2+ position keys (AnimEval.Banks) export with
+  AnimExport.Bank = IntelligentSplineFollowerMovementComponent (types from usa_amboy) on one SplineActor through the
+  keys; its knotData = MovementControlData markers: SplineCtrl_SetSpeed_Message per piece (piece length / key time),
+  SplineCtrl_SetBankAngle_Message every 0.25 s where the bank changes >= 0.5 deg, SplineCtrl_StopAndWait_Message
+  (type from usa_la_river) for a piece with no length. Mount Haruna's KnotData lists no field, so
+  KslfBuild.FillEmptyType copies Amboy's "distance" in (without it every marker read back at 0 m).
+  Loop = MovementType 1 (LA River / Long Beach loop this mover), trigger = speed 0 + a script sending SetSpeed.
+  FlipModelOrientation = 0 for imports, 1 for game objects (same rule as GameAngle). Bank sign: Amboy's +Angle goes with
+  a heading-decreasing turn = the editor's +rz leaning into it, so no sign change. The mover always faces along the
+  path: turn (Y) and X tilt keys are not used, and the preview does the same (AnimEval.Pose / ShowTilt).
+  Read back from a dry build of the user's map: mover + 57 markers with distances. Robot anim 36/36, emit 28/28.
+  First game-test suspects if it fails: StartFromNearestPoint 0 (every city uses 1), the speed markers, facing.
+- 2026-12-20: user game-tested BANKING in REBORN: works well.
+
+## 2026-12-22: layouts = Classic + Modern, one window system
+- Simple and Advanced are gone as choices (Simple's own code deleted: rail, its tool bars). Advanced's tool bars stay as the
+  base both layouts build on (SimpleUi.cs: MakeLayouts / LayoutBase / LayoutItems = the one list of layouts for every menu).
+- Classic (was "test v1") = tabs on top, Save / Play / Build top right. Modern (was "test v2") = icon rail. SetLayout(modern).
+  layout_mode.txt still "testv1" / "testv2" (old "simple" / "advanced" / no file = Classic). Robot: BMB_TESTV2=1 = Modern.
+- BOTH use the same windows (DockUi.cs, ✕ / minimise / maximise / drag / float, the 3D tab's too): TestV2 now means "the windows
+  are on", Modern = the rail. Classic reopens windows from ⚙ > Windows (same list as Modern's ▤: V2FillWindows). One saved
+  arrangement for both. The window preset "Classic" is renamed "Standard" (clash with the layout name).
+- Left unused (old Advanced): the ⚙ "Window layout" panel-size presets (LayoutLoad / LayoutSave), FoldShow, the Checks fold line.
+- Robot: v1tour 25 PASS, v2tour 49 PASS, anim 36/36 + emit 28/28 in BOTH layouts. Two old checks were layout-bound and fixed
+  (anim "map panel back in Objects", emit "dragging moves it": the click can land on the up arrow).
+- 2026-12-22 fix: a layout switch left the tab loading bar up (ShowTab outside a tab change). The bar now shows only during SetMode (_tabChanging). Robot v1tour 27 PASS.
+- 2026-12-22 to-do point 1: the 3D tab (Objects) has a Maps window (_dp3Maps in _dock3, key maps3). The ONE map list moves between the map tabs' Maps window and this one (V3MapsMove, run by V3DockLayout). Old saved 3D arrangements get it once, above the library. Robot v1tour 31 PASS (both layouts).
+- 2026-12-22 to-do point 9: own mini icon. Car key "mini_pic" = a picture in maps\cars\icons\ (CarIcon.Folder). CarIcon.PicMask:
+  see-through = background (no alpha: the corner colour is the background), empty edges cut, fitted in 480 x 200, then the same
+  MaskShape as the Auto side view (one-colour shape; the game paints it). Choice() returns "own" first. Car tab: "⇩ Own mini icon
+  (.png)" next to the Mini icon list ("Own picture" item while set; picking a shape drops it, one undo step). .blurcar export packs
+  it under icon/. Deleting the car bins it. Robot carui (BMB_TEST_MINI=scratch\mini_test.png) 7 PASS; dry build logs
+  "own picture". NOT seen in game yet. Built to scratch\testbin (the user's builder was open: bin\Release locked).
+- 2026-12-22: Classic: closing a window sends the spark (FlyDot) to ⚙, which blinks orange (GearPulse); Modern unchanged (▤). Robot v1tour 32 PASS, v2tour 49 PASS.
+- 2026-12-22: title bar in the program's colours (Look.Dress: DWM caption 35 = Theme.Panel, border 34 = Theme.Glass, text 36 = Theme.Text; Windows 11 only, every window).
+## 2026-12-22: to-do points 4, 5, 6, 7, 11 (built, dry build checked; NO robot run; NOT game-tested)
+- One obstacle list: Layout.Obstacles (Obstacles.cs) = hit boxes from above of everything breakable / movable / Solid + custom walls
+  that stand on a drivable road at car height. Scenery and imports without Solid are not obstacles (cars drive through).
+- Point 5: AI path tab draws them: red = stops a car, orange = breaks / rolls away. Cached per map change (MapView._aiRoad).
+- Point 4: Layout.ClearCorridor: cheapest path over the road (0.5 m side grid), widest gap, early swing, then the free room beside it.
+  Also for a drawn / racing line, branches and split lanes. No obstacle = the old corridor. `bmbcli aicheck GAME WORLD.json`
+  (random obstacles): 0 overlaps with 20 random things per map; with 60 on a 30 m road 2 of them were still touched (cause not looked at).
+- Point 6: 3D tab window "Obstacles" (View3DObstacles.cs, dock key obst, a tab beside the object list; old arrangements get it once).
+  Automatic (ObstaclesAuto.cs: kinds, own objects, where, shape, solid, other places) + by hand. They are normal placed objects with
+  "obs": auto / hand. Solid uses scenery models + a solid box, loose ones the movable / breakable models. The 2D tick moved here ("OLD WAY").
+- Point 7: docs/map_limits.md. "More room in this map (test)" in the Triangle budget window (map key more_room): 288 / 712 / 128.
+- Point 11: Maps off at the install = no custom map goes in; what an earlier install put in stays, unless "Also take my maps that are in
+  the game out of it" is ticked. Installed.ForBuild / LeftOff, BuildOptions.RemoveMaps.
+- More room: a dry build with 66 and 77 ground models in one map (hills at the finest 4 m grid) and one with 264 / 271 big objects both wrote their packs.
+
+## 2026-12-22 (later): after the user's test (4, 5, 11 and the red boxes work; 6 confusing; 7 works but the game lags)
+- Obstacles window: three pages (Automatic / By hand / On the road), old fixed set = one line in the list. Same slim scroll bar as the rest.
+- White scroll bars: build log = ScrollHost; long text windows, tweaks and share pages = Look.DarkScroll. ScrollHost: no bar left over on a
+  page that fits, and a list that is one line too long gets one.
+- More room: JoinModels.cs joins small still imports (up to 1200 triangles, not Solid, not animated) of the same model within 250 m squares
+  into one model at the build. Look only (cars drive through these anyway). User's map: 191 models -> 53, big objects 288 -> 177.
+  `bmbcli joincheck GAME WORLD.json`: every point where the object's own was (34433 + 5100, 0 off). Dry build OK. `bmbcli roomcost` = counts.
+  The hills are the same with and without More room on that map (33 models, 106,916 triangles), so they are not what More room added.
+  The lag itself is NOT measured: the user has to test it in the game.
+- To do 15: AUTO SCENERY (Panels.cs, map tab) moves to the 3D tab. Not started.
+- User's 2nd test: lag better, only a few seconds left. "(test)" is gone from More room, it now says "may cause lag".
+- Obstacles: Delete all (red, beside Place them and under the list) takes everything in the list, also normal placed objects on the road and the
+  old fixed set, in one undo step (before: only things made in this window). Default place: left, between Maps and the library.
+  Checked on a copy: 379 -> 365 objects, list empty, one undo brings all back. `bmbcli obstclear` = the same on the data.
+
+## 2026-12-22 (evening): to-do points 12, 13, 14, 15 (built, dry build checked; NO robot run; NOT game-tested; 10 is for later)
+- 15: "Auto scenery" is a window of the 3D tab now (View3DScenery.cs, dock key scen, under the object list). Gone from the 2D map tab.
+- 14: glass / interior that comes and goes: the parts of the body car that hold them were only shown within 10 / 20 m of the camera. They are now
+  drawn at any distance (CarGlb.ShowFar). How clear the glass is was not changed.
+- 13: badges (Decals.cs): every separate badge takes the colour of the body right behind it. Before, one colour for all badges of a material, often
+  the dark cabin's. Fully see-through triangles are left out. Test .glb with one badge material on a red front and a blue rear: red and blue.
+- 12: custom wheels keep their pictures and colours (WheelFaces.cs). The rim goes into a wheel file with a picture (256 x 256, all pictures and
+  colours of the .glb in one), the tyre too when it fits and has a picture, else it stays the game's rubber. The size and depth in the car's record
+  fit it. A rim with too many points is made simpler (about 2100 points fit). Not possible with a different rear .glb: one plain colour, the
+  Custom car tab says so. The old way is no longer black either. Turning a wheel round no longer mirrors its writing.
+  `bmbcli wheelface` / `wheelrec` read the result back (size = the game tyre's, outer side out, pictures right). Game wheels: same output as before.
+- Only a test in the game can show: shine of the rim, the fast-spin wheel, tyre shine, badges and glass from all angles.
+- 13, after the user's test (back badges good, front rings had a dark box): a badge over a grille, a gap or dark trim is now cut out along the edge
+  of its picture (Decals.CutOut / Thin, up to 900 triangles a car; Audi: 671), so the real grille shows through. Badges on even paint stay as they
+  were. The Custom car preview takes its colours from the body's own triangle order (it could be mixed up on cars with badges).
+- See-through pictures for ANY imported car (2026-12-22, night; Decals.cs + ModelImport.cs, not game-tested): any .glb unit (m / cm); alpha modes
+  BLEND, MASK with its cutoff, OPAQUE (its alpha is ignored unless the material is named badge / decal / sticker / logo ...); palette PNGs; second uv
+  set; moved / scaled textures; the older specular-glossiness materials; pictures that repeat or cross their edge; big stickers over several colours;
+  badges lying exactly in the surface (moved 2 mm out). Used part of a badge sheet is cropped = sharper. 20 test .glb cars drawn and looked at, plus
+  the Audi and car.glb. Room is shared: at most 900 triangles for cut-outs, coarser when the car is nearly full.
+  Limits: half-clear pictures (fades, shadows, tinted foil) and fine meshes that repeat many times are blended over ONE colour behind, not really
+  see-through; dozens of badges over a grille do not all fit; vertex colours (COLOR_0) are still not read.
+- Front axle / Rear axle (2026-12-22, from pull request 1 by GameBreaker20XX, MdPro64/blur-map-builder): an imported car's axles move on their own,
+  by the two new steppers or by dragging a wheel; own exhaust spots stay on the body (CarGlb.Axle / MoveAxle). Merged on
+  GitHub 2026-12-22 for 2.9.0. Steppers, drag and undo checked off screen; the user tested both axles in the game 2026-12-22: good.
+- Crash reports (2026-12-22, src\Bmb.App\CrashLog.cs). Before: only errors while the main window ran; a crash while starting, in a thread, or a hard
+  stop left nothing. Now each leaves logs\crash_*.txt (folder not writable: %LOCALAPPDATA%\Blur Map Builder\logs) with version, Windows, memory, the
+  last steps and the whole error; the Windows user name is taken out. Hard stops / freezes: logs\running_<pid>.txt exists while the program runs; the
+  next start finds a left-over one, adds Windows' own record (Application event log) and tells the player. No record there = ended on purpose, no
+  report. One report per different error, 20 a run. A failed build is still in last_build.txt, the setup in setup.log.
+  Try it: BMB_TEST=1 + --crash-test start | window | thread | task | hard | deep | none (never runs the setup; no boxes). All tried 2026-12-22, a
+  freeze only by replaying a real Windows record.
+- Obstacles window (3D tab): default place is now a tab beside the object library. Between Maps and the library it left the library's list no height at
+  1500 x 880 (found by the robot). Saved arrangements stay as they are. The robot's old fold-arrow checks are now F4 (hide / show windows) checks.
+- 2.9.0 released 2026-12-22 (publish_v290). Full robot English and Russian: 251/252 (Auto bumps, failing since 11-17). Own placed sounds are still not
+  confirmed in game.

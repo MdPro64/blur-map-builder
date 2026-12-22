@@ -89,25 +89,12 @@ public sealed partial class MainForm
     {
         var m = DarkMenu.Make();
         m.ShowCheckMargin = true;
-        DarkMenu.Item(m.Items, "Simple layout  (icons on the side)", () => SetSimple(true)).Checked = Simple;
-        DarkMenu.Item(m.Items, "Advanced layout  (all the options)", () => SetSimple(false)).Checked = !Simple && !TestV1;
-        DarkMenu.Item(m.Items, "Test v1 layout  (new look, 2D map tab first)", () => SetTestV1(true)).Checked = TestV1 && !TestV2;
-        DarkMenu.Item(m.Items, "Test v2 layout  (icon rail + windows you can drag)", () => SetTestV2(true)).Checked = TestV2;
+        LayoutItems(m.Items);
         m.Items.Add(new ToolStripSeparator());
         DarkMenu.Item(m.Items, "⟳  Check for updates", () => CheckUpdates(false));
         DarkMenu.Item(m.Items, "⚙  Where updates come from...", UpdateSource);
         m.Items.Add(new ToolStripSeparator());
-        var lay = DarkMenu.Sub(m.Items, "▭  Window layout");
-        foreach (var n in _layoutBox.Items.Cast<string>())
-        {
-            string nn = n;
-            var it = DarkMenu.Item(lay.DropDownItems, nn, () => { _layoutBox.SelectedItem = nn; LayoutLoad(); });
-            it.Checked = nn == _current;
-        }
-        lay.DropDownItems.Add(new ToolStripSeparator());
-        DarkMenu.Item(lay.DropDownItems, "Save this layout as...", LayoutSave);
-        DarkMenu.Item(lay.DropDownItems, "Reset the panels (back to the saved sizes)", LayoutReset);
-        DarkMenu.Item(lay.DropDownItems, "Delete the current layout", () => { _layoutBox.SelectedItem = _current; LayoutDelete(); }, true, _current != "Default");
+        if (TestV2) { var win = DarkMenu.Sub(m.Items, "▤  Windows"); V2FillWindows(win.DropDownItems); }
         var lang = DarkMenu.Sub(m.Items, "🌐  Language");
         foreach (var (i, n) in new[] { (0, "English"), (1, "Русский") })
         {

@@ -13,6 +13,8 @@ public sealed class BuildOptions
     public bool Dry; public bool NoCars; public bool NoRoot; public Action<string> Log = Console.WriteLine;
     /// the parts to update (an unticked one goes in as the last install had it - see Installed)
     public bool Maps = true, Cars = true, Skins = true, Tweaks = true;
+    /// Maps not ticked: also take the maps of the last install out of the game
+    public bool RemoveMaps;
     /// the world that was built (before ids were filled in): kept as the installed copy after a good install
     public JObj? Built;
 }
@@ -196,6 +198,7 @@ public static class Build
             return o;
         }
         var locs = wld.Objs("locations").ToList();
+        if (locs.Count == 0) return amax;               // only cars / skins / tweaks: the game keeps just its own cities
         byte[] AddCity(byte[] am, JObj loc)
         {
             string feel = Surface.LocFeel(wld, loc);
@@ -279,6 +282,7 @@ public static class Build
                 var (mu, du) = ModelImport.Uids(slot, k);
                 amax = ModelAndDef(amax, obj, mu, du, ModelImport.ModelFile(slot, k));
             }
+        foreach (var j in JoinModels.All) amax = ModelAndDef(amax, obj, j.Model, j.Def, ModelImport.ModelFile(j.Slot, j.K));
         for (int li = 0; li < locs.Count; li++)
         {
             if (li > 0) amax = AddCity(amax, locs[li]);
@@ -811,6 +815,7 @@ public static class Build
     static byte[] BuildMultiplayer(byte[] mp, JObj wld)
     {
         var uids = wld.Objs("locations").SelectMany(l => l.Objs("maps")).Select(m => (uint)m.Int("route_uid")).ToList();
+        if (uids.Count == 0) return mp;
         return KslfWrite.EditObject(mp, 585, c =>
         {
             const int RoutesF = 160, Arenas = 168;
@@ -847,8 +852,10 @@ public static class Build
                 foreach (var p in net.Problems) log($"{loc.Str("name")} / {m.Str("name")}: {p}");
                 var alts = net.AltRoutes(Fe.GroundY); var avoid = net.BusyRanges();
                 var (_, info) = GenAid.BuildPath(road, Fe.GroundY, null, lines, alts, avoid, null);
-                var corridor = Layout.AiCorridor(road, info, m);
-                alts = net.AltRoutes(Fe.GroundY, corridor);
+                var obst = Layout.Obstacles(road, info, m);
+                var corridor = Layout.AiCorridor(road, info, m, obst);
+                if (obst.Count > 0) log($"{loc.Str("name")} / {m.Str("name")}: {obst.Count} obstacle(s) on the road, the AI path goes around them");
+                alts = net.AltRoutes(Fe.GroundY, corridor, obstacles: obst);
                 var band = net.LogicBand(alts);
                 var (dAid, info2) = GenAid.BuildPath(road, Fe.GroundY, corridor, lines, alts, avoid, band);
                 info = info2;
@@ -925,6 +932,7 @@ public static class Build
         opt.Built = Share.Copy(raw);
         var wld = World.AssignIds(raw);
         ModelImport.Prepare(wld);
+        JoinModels.Prepare(wld, log);
         EmitterSound.Prepare(wld, log);
         string U = Paths.Unpacked;
         byte[] R(params string[] p) => File.ReadAllBytes(Path.Combine(new[] { U }.Concat(p).ToArray()));
@@ -960,6 +968,7 @@ public static class Build
         if (!opt.NoCars) CarBuild.AddCars(f, wld, log);
         EmitterSound.AddTables(f, log);
         GameTweaks.Apply(f, log);
+        LocalHooks.GameFiles(f, locs.Count > 0);
         f["gamedata/xt/ui.bin"] = AddMapShapes(R("xt", "ui.bin"), locs.Select(lc => lc.Str("city_name")!.ToLowerInvariant()));
         f["gamedata/xt/loc/common.loc"] = Loc.Write(R("xt", "loc", "common.loc"), null, null);
         int li = 0;

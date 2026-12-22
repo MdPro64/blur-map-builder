@@ -201,6 +201,35 @@ public static class GenActorPack
         }
     };
 
+    /// a list with room for `want` actors of a kind: copies of its own entries at the end (Mount Haruna's lists hold 144 big
+    /// objects and 356 breakables; that is only how many it has, the game reads the number from the list)
+    static byte[] Longer(byte[] data, int obj, string kind, int want, uint salt)
+    {
+        var top = KslfBuild.ReadTree(new Kslf(data), obj);
+        var list = (List<object?>)top["LevelActors"]!;
+        var mine = list.OfType<Dictionary<string, object?>>().Where(a => a.GetValueOrDefault("_type") as string == kind).ToList();
+        if (mine.Count == 0 || mine.Count >= want) return data;
+        var actors = new HashSet<object>(list.Where(a => a != null)!, ReferenceEqualityComparer.Instance) { top };
+        int n = 0;
+        object? Copy(object? v, Dictionary<object, object> memo)
+        {
+            if (v is List<object?> l) return l.Select(q => Copy(q, memo)).ToList();
+            if (v is not Dictionary<string, object?> d) return v;
+            if (memo.TryGetValue(d, out var had)) return had;
+            if (actors.Contains(d)) return d;                 // points at another actor of the list: still that one
+            var c = new Dictionary<string, object?>(); memo[d] = c;
+            foreach (var (k, q) in d) c[k] = k == "SerialisableUid" ? (long)(Pak.Crc32Of(Encoding.ASCII.GetBytes($"more:{salt:X8}:{kind}:{n++}")) | 0x80000000) : Copy(q, memo);
+            return c;
+        }
+        for (int i = mine.Count; i < want; i++)
+        {
+            var src = mine[i % mine.Count]; var memo = new Dictionary<object, object>(ReferenceEqualityComparer.Instance);
+            actors.Remove(src); var c = Copy(src, memo); actors.Add(src);
+            list.Add(c);
+        }
+        return KslfBuild.ReplaceObject(data, obj, top);
+    }
+
     static List<FieldDef> AllFields(List<TypeDef> types, int t)
     {
         var o = new List<FieldDef>();
@@ -260,6 +289,9 @@ public static class GenActorPack
             var pk = m.PickupSpots.Count > 0 ? m.PickupSpots : new List<PickupSpot> { new() { X = sl[0], Y = sl[1] - ParkBelow, Z = sl[2] } };
             Edit(o["pick_sp"], PlacePickups(pk));
             Edit(o["pick_mp"], PlacePickups(pk));
+            uint salt = (uint)(m.ListUids?.FirstOrDefault() ?? i);
+            data = Longer(data, o["tiles"], "DynamicObjActor", m.Tiles.Count, salt);
+            data = Longer(data, o["lamps"], "PhysicalObjectActor", m.Lamps.Count, salt);
             Edit(o["tiles"], PlaceTiles(m.Tiles.Count > 0 ? m.Tiles : new List<TileSpot> { new() { X = sl[0], Y = sl[1] - ParkBelow, Z = sl[2] } }, m.TileDefUid));
             Edit(o["lamps"], PlaceLamps(m.Lamps.Count > 0 ? m.Lamps : new List<LampSpot> { new() { X = sl[0], Y = sl[1] - ParkBelow, Z = sl[2] } }));
             Edit(o["audio"], PlaceAudio(m.Audio.Count > 0 ? m.Audio : new List<AudioSpot> { new() { X = sl[0], Y = sl[1] - ParkBelow, Z = sl[2] } }));
@@ -267,7 +299,8 @@ public static class GenActorPack
         // animated objects (docs\object_animation.md): the game's own movers, added to the tiles list
         if (maps.Any(m => AnimExport.Any(m.Tiles, m.Emitters)))
         {
-            data = AnimExport.WithTypes(data, AnimExport.CityPack);
+            data = AnimExport.WithTypes(data, AnimExport.CityPack, AnimExport.TiltOn && maps.Any(m => m.Tiles.Any(t => t.Anim != null && AnimEval.Tilts(t.Anim))),
+                maps.Any(m => m.Tiles.Any(t => t.Anim != null && AnimEval.Banks(t.Anim))));
             for (int i = 0; i < maps.Count; i++)
                 if (AnimExport.Any(maps[i].Tiles, maps[i].Emitters))
                     data = AnimExport.Apply(data, objs[i]["tiles"], maps[i].Tiles, (uint)(maps[i].ListUids?.FirstOrDefault() ?? i), AnimExport.Notes.Add, maps[i].Emitters);

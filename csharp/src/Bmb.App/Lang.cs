@@ -142,7 +142,7 @@ static class DarkBox
         if (lbl.GetPreferredSize(new Size(560, 0)).Height > 420)
         {
             var box = new TextBox { Text = t.Replace("\r\n", "\n").Replace("\n", "\r\n"), Multiline = true, ReadOnly = true, ScrollBars = ScrollBars.Vertical, BorderStyle = BorderStyle.None, BackColor = Theme.Panel, ForeColor = Theme.Text, Font = new Font("Segoe UI", 10f), Size = new Size(580, 400), TabStop = false };
-            msg = box;
+            msg = box; Look.DarkScroll(box);
         }
         body.Controls.Add(msg, sym != null ? 1 : 0, 0);
         if (sym == null) body.SetColumnSpan(msg, 2);

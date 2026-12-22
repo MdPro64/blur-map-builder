@@ -54,10 +54,8 @@ public sealed partial class MainForm
         var cards = Row();
         foreach (var (key, name, desc, act) in new (string, string, string, Action)[]
         {
-            ("simple", "Simple", "Round icons at the left and only the main tools", () => SetSimple(true)),
-            ("advanced", Lang.Ru ? "Полный" : "Advanced", "Every option on one screen, the classic look", () => SetSimple(false)),
-            ("v1", "Test v1", "New 2D tab: key chips, folding cards, hint strip", () => SetTestV1(true)),
-            ("v2", "Test v2", "Icon rail and windows you can drag, dock, minimise", () => SetTestV2(true)),
+            ("classic", "Classic", "The tabs on top, Save / Play / Build at the top right. Windows you can drag, dock, minimise", () => SetLayout(false)),
+            ("modern", "Modern", "Icon rail at the left, Save / Play / Build at the bottom. The same windows", () => SetLayout(true)),
         })
         {
             var c = new V2LayoutCard(name, desc, act); _setCards.Add((key, c)); cards.Controls.Add(c);
@@ -103,7 +101,7 @@ public sealed partial class MainForm
 
     void V2SettingsRefresh()
     {
-        string cur = Simple ? "simple" : TestV2 ? "v2" : TestV1 ? "v1" : "advanced";
+        string cur = Modern ? "modern" : "classic";
         foreach (var (k, c) in _setCards) { c.Selected = k == cur; c.Invalidate(); }
     }
 }

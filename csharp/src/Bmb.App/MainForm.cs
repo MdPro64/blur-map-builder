@@ -72,13 +72,13 @@ public sealed partial class MainForm : Form
 
     public Splitter PanelSash(DockStyle dock, string name, Control c, int def, bool height = false) => Sash(dock, name, c, def, height);
 
+    Button? _gear;
     void MakeUi()
     {
         var bar = _topPanel;
         var right = _topRight;
-        Button? gear = null;
-        gear = Theme.Icon("⚙", () => SettingsMenu(gear!), "Settings: updates, window layout, language");
-        right.Controls.Add(gear);
+        _gear = Theme.Icon("⚙", () => SettingsMenu(_gear!), "Settings: layout, windows, updates, language");
+        right.Controls.Add(_gear);
         right.Controls.Add(_update);
         right.Controls.Add(Theme.Icon("↶", Undo, "Undo (Ctrl+Z)")); right.Controls.Add(Theme.Icon("↷", Redo, "Redo (Ctrl+Y)"));
         _save = Look.Tip(Theme.Btn("✔ Save", DoSave), "Save (Ctrl+S)"); right.Controls.Add(_save);
@@ -150,9 +150,9 @@ public sealed partial class MainForm : Form
         V3.MakePanels(Centre);
         Foldable("left", _leftP, true); Foldable("right", _rightP, false);
         G.BringToFront();
-        Controls.Add(_body); Controls.Add(_toolRow); Controls.Add(bar); Controls.Add(bottom); Controls.Add(_rail);
+        Controls.Add(_body); Controls.Add(_toolRow); Controls.Add(bar); Controls.Add(bottom);
         _body.BringToFront();
-        MakeSimple();
+        MakeLayouts();
         Look.DarkScroll(_tree, _checks, _props, _lightPanel);
         _tree.SelectedIndexChanged += (_, _) => TreePick();
         _tree.DrawMode = DrawMode.OwnerDrawFixed; _tree.ItemHeight = 22;
@@ -303,6 +303,7 @@ public sealed partial class MainForm : Form
         _aiLaneBox = new Spin("AI lane width (m):", Bmb.Core.Layout.AiLane, 2, 6, 40, "0"); _aiLaneBox.Set += AiLaneChanged; ai.Controls.Add(_aiLaneBox);
         ai.Controls.Add(ToolBtn("branch")); ai.Controls.Add(ToolBtn("split"));
         ai.Controls.Add(_aiState);
+        ai.Controls.Add(new Label { Text = "■ red = stops a car   ■ orange = breaks or rolls away", AutoSize = true, ForeColor = ColorTranslator.FromHtml("#ff8a70"), Margin = new Padding(10, 7, 4, 0) });
         Common(ai);
         _bars["ai"] = ai;
         // the Surface tab: brush on top, whole road below
@@ -461,8 +462,7 @@ public sealed partial class MainForm : Form
         int W = ClientSize.Width;
         if (W < 50 || _save == null) return;
         _update.Visible = _updateFound;
-        if (TestV2) { _save.Text = "✔ Save"; if (!Building) _build.Text = "▶ Build + install"; return; }       // test v2: they sit in the Actions window, room enough
-        if (Simple) { _save.Text = "✔ Save"; if (!Building) _build.Text = "▶ Build + install"; return; }      // they sit in the bottom bar: room enough
+        if (Modern) { _save.Text = "✔ Save"; if (!Building) _build.Text = "▶ Build + install"; return; }       // Modern: they sit in the bottom bar, room enough
         int tabs = _topTabs.Controls.Cast<Control>().Where(c => c.Visible).Sum(c => c.PreferredSize.Width + c.Margin.Horizontal) + 10;
         // short labels first when it does not fit on one line (the full names are in the tooltips)
         _save.Text = "✔ Save"; if (!Building) _build.Text = "▶ Build + install";
@@ -491,6 +491,7 @@ public sealed partial class MainForm : Form
     {
         if (_settingMode) return;
         _settingMode = true;
+        CrashLog.Step("tab " + m, true);
         Mode = m;
         foreach (var (k, t) in _tabs) t.Checked = k == m;
         RailRefresh();
@@ -524,9 +525,11 @@ public sealed partial class MainForm : Form
     public int LoadShown; public Action<int>? LoadStepped;
     const int ShowAfterMs = 120;
 
+    bool _tabChanging;          // the bar belongs to a tab change only (a layout switch also redoes the tab: no bar, nothing to hide)
+
     void LoadBegin(string m)
     {
-        _tabTime.Restart();
+        _tabTime.Restart(); _tabChanging = true;
         _loadName = m switch { "2d" => "2D map", "3d" => "3D view", "collision" => "Collision", "ai" => "AI path", "light" => "Lighting", "surface" => "Surface", "land" => "Landscape", "skins" => "Car skins", "share" => "Export / Import", "tweaks" => "Game tweaks", "settings" => "Settings", _ => "Custom car" };
         if (!IsHandleCreated) return;
         SendMessage(Handle, 0x000B, IntPtr.Zero, IntPtr.Zero);                 // WM_SETREDRAW off
@@ -546,7 +549,7 @@ public sealed partial class MainForm : Form
     }
 
     /// shown as soon as the tab turns out to be slow
-    void LoadStep(int pct) { if (_load.Up || _tabTime.ElapsedMilliseconds > ShowAfterMs) { if (IsHandleCreated) LoadShow(pct); } }
+    void LoadStep(int pct) { if (_tabChanging && (_load.Up || _tabTime.ElapsedMilliseconds > ShowAfterMs)) { if (IsHandleCreated) LoadShow(pct); } }
 
     void LoadEnd(string m)
     {
@@ -558,6 +561,7 @@ public sealed partial class MainForm : Form
             _load.Away();
         }
         _tabMs[m] = _tabTime.ElapsedMilliseconds;
+        _tabChanging = false;
     }
 
     void ShowTab(string m)
@@ -618,7 +622,15 @@ public sealed partial class MainForm : Form
         V1Hint2D();
     }
 
-    public void Say(string s, Color? c = null) { _status.Text = s; _status.ForeColor = c ?? Theme.Text; }
+    /// the last run stopped hard: Windows' own record of it is in a report now
+    public void LastCrash(string name)
+    {
+        if (MessageBox.Show(this, $"The map builder closed by itself last time.\n\nA report was saved:\n{name}\n\nPlease send that file to {UiText.Discord} on Discord. Your maps are safe (auto-save).\n\nOpen the folder with the report?",
+            "Blur Map Builder - something went wrong", MessageBoxButtons.YesNo, MessageBoxIcon.Warning) == DialogResult.Yes)
+            try { Process.Start("explorer.exe", $"/select,\"{name}\""); } catch (Exception) { }
+    }
+
+    public void Say(string s, Color? c = null) { CrashLog.Step(s); _status.Text = s; _status.ForeColor = c ?? Theme.Text; }
 
     // ---- world tree ----------------------------------------------------------------------------------------------
     readonly List<(int L, int M)> _treeRows = new();

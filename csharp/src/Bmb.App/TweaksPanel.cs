@@ -17,7 +17,7 @@ public sealed class TweaksPanel : Panel
 
     public TweaksPanel(MainForm f)
     {
-        _f = f; BackColor = Theme.Bg; AutoScroll = true; Padding = new Padding(24);
+        _f = f; BackColor = Theme.Bg; AutoScroll = true; Padding = new Padding(24); Look.DarkScroll(this);
         var col = new FlowLayoutPanel { FlowDirection = FlowDirection.TopDown, AutoSize = true, WrapContents = false, BackColor = Theme.Bg, Dock = DockStyle.Top };
         Controls.Add(col);
         col.Controls.Add(new Label { Text = "GAME TWEAKS", AutoSize = true, ForeColor = Theme.Head, Font = new Font("Segoe UI", 14f, FontStyle.Bold) });

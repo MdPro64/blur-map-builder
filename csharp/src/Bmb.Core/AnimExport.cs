@@ -25,15 +25,36 @@ public static class AnimExport
         ("usa_amboy", new[] { "AttacherMovementComponent" }),
     };
 
+    /// the tilting mover (X / Z keys) is off: in the first game test (2026-12-20, REBORN) the object did not show at all.
+    /// BMB_TILT=1 turns it on for tests. Off: tilt keys are left out in the game, the object moves + turns as before.
+    public static bool TiltOn => Environment.GetEnvironmentVariable("BMB_TILT") == "1";
+
     public static bool Any(IEnumerable<TileSpot> tiles) => tiles.Any(t => t.Anim != null);
     public static bool Any(IEnumerable<TileSpot> tiles, JObj? map) => Any(tiles) || Emitters.Any(map);
     /// what the last build did (Build logs and clears it)
     public static readonly List<string> Notes = new();
 
     /// our pack + every type the animations need (copied from the game's own city packs)
-    public static byte[] WithTypes(byte[] pack, Func<string, byte[]> cityPack)
+    public static byte[] WithTypes(byte[] pack, Func<string, byte[]> cityPack, bool tilt = false, bool bank = false)
     {
         foreach (var (city, types) in Donors) pack = KslfBuild.AddTypes(pack, cityPack(city), types);
+        // banking keys: the mover of Amboy's planes (only added when a map banks, so other maps stay as they were)
+        if (bank)
+        {
+            var amboy = cityPack("usa_amboy");
+            pack = KslfBuild.AddTypes(pack, amboy, new[] { "IntelligentSplineFollowerMovementComponent", "MovementControlData", "SplineCtrl_SetBankAngle_Message", "SplineCtrl_SetSpeed_Message" });
+            // Mount Haruna's KnotData lists no field (unused there): it needs Amboy's "distance", or every marker sits at 0 m
+            pack = KslfBuild.FillEmptyType(pack, amboy, "KnotData");
+            // a pause (two keys at one spot): LA River's boats stop with this marker
+            pack = KslfBuild.AddTypes(pack, cityPack("usa_la_river"), new[] { "SplineCtrl_StopAndWait_Message" });
+        }
+        if (!tilt) return pack;
+        // tilting keys (X / Z): the game knows a mover that moves + turns an object to another actor's place and facing,
+        // but no city uses it, so no pack has its layout: made here like its plain siblings (experiment, not game-tested yet)
+        pack = KslfBuild.AddTypes(pack, cityPack("usa_la_river"), new[] { "TranslatorMovementComponent" });
+        pack = KslfBuild.AddLike(pack, "TranslatorMovementComponent", "RotTransMovementComponent");
+        pack = KslfBuild.AddLike(pack, "MovementSpinUpYAxis", "MovementMoveAndAlignTo",
+            new[] { ("Actor", "ParamActor", 0, 4), ("Time", "ParamFloat", 4, 4), ("MovementType", "EMovementType", 8, 1) });
         return pack;
     }
 
@@ -149,8 +170,47 @@ public static class AnimExport
                 script = Script(ids, nm + "_script", !trig, false, true, new() { SendItem(Send(actor, new() { ["_type"] = "MovementSpinUpYAxis", ["RPM"] = F(rpm), ["Time"] = F(0.5), ["MovementType"] = 0L })) });
                 log?.Invoke($"animation: object {k} spins {rpm:0} rpm" + (trig ? " (trigger)" : ""));
             }
+            else if (mode == "keys" && AnimEval.Banks(an) && !TiltOn)
+            {
+                script = Bank(ids, nm, actor, tiles[k], an, trig, loop, actorsList, log, k);
+            }
+            else if (mode == "keys" && AnimEval.Tilts(an) && TiltOn)
+            {
+                // keys that tilt (X / Z): the path mover can only turn around the up axis, so this object gets the
+                // move + turn mover instead. A marker actor stands at the object's pose every quarter second (the same
+                // pose as the preview); a script sends "move and align to the next marker in this time" one after another
+                var t = tiles[k]; double deg = Math.PI / 180;
+                double dur = AnimEval.Duration(an);
+                int n = Math.Clamp((int)Math.Ceiling(dur / 0.25), 1, 120);
+                double step = dur / n;
+                var seq = new List<object?>();
+                for (int j = 0; j <= n; j++)
+                {
+                    double tj = j * step;
+                    var (p, turn) = AnimEval.Pose(an, tj, new[] { t.X, t.Y, t.Z }, t.Turn);
+                    var (rx, rz) = AnimEval.TiltAt(an, tj);
+                    var ax = Layout.ActorAxes3(turn, t.Rx + rx * deg, t.Pitch + t.Rz + rz * deg);
+                    var mk = Spline(ids, $"{nm}_pose{j}", new List<double[]> { p, new[] { p[0], p[1] + 0.05, p[2] } }, false);
+                    mk["WorldMatrix"] = new Dictionary<string, object?> { ["ax"] = V(ax[0][0], ax[0][1], ax[0][2]), ["ay"] = V(ax[1][0], ax[1][1], ax[1][2]), ["az"] = V(ax[2][0], ax[2][1], ax[2][2]), ["aw"] = V(p[0], p[1], p[2]) };
+                    actorsList.Add(mk);
+                    double dt = j == 0 ? 0.05 : step;    // the first: go to the start pose at once
+                    seq.Add(SendItem(Send(actor, new() { ["_type"] = "MovementMoveAndAlignTo", ["Actor"] = P(mk), ["Time"] = F(dt), ["MovementType"] = 0L })));
+                    seq.Add(Wait(dt));
+                }
+                actor["MovementComponent"] = new Dictionary<string, object?> { ["_type"] = "RotTransMovementComponent", ["SerialisableUid"] = ids.Next(), ["ParentActorCreate"] = null };
+                if (trig && loop)
+                {
+                    script = Script(ids, nm + "_script", false, false, false, seq);
+                    var again = Script(ids, nm + "_again", false, false, false, new() { Wait(0.1), SendItem(Send(script, new() { ["_type"] = "ActivateMessage" })) });
+                    seq.Add(SendItem(Send(again, new() { ["_type"] = "ActivateMessage" })));
+                    actorsList.Add(again);
+                }
+                else script = Script(ids, nm + "_script", !trig, loop && !trig, !(loop && !trig), seq);
+                log?.Invoke($"animation: object {k} keyframes with tilt ({n + 1} poses, {dur:0.#} s, move + turn mover - experiment)" + (loop ? ", loops" : "") + (trig ? ", trigger" : ""));
+            }
             else if (mode == "keys")
             {
+                if (AnimEval.Tilts(an)) log?.Invoke($"animation: object {k} has tilt keys (X / Z) the game cannot play here (bank = Z tilt needs 2+ position keys): left out, it moves + turns as before");
                 var keys = AnimEval.ExportKeys(an);
                 var rkeys = AnimEval.RKeys(an);
                 if (keys.Count < 2 && rkeys.Count > 0)
@@ -259,6 +319,75 @@ public static class AnimExport
         }
         if (Emitters.Any(map)) AddEmitters(map!, parents, ids, actorsList, log);
         return KslfBuild.ReplaceObject(pack, obj, top);
+    }
+
+    /// keys that bank (Z tilt), the way Amboy's planes fly: IntelligentSplineFollowerMovementComponent on one path through
+    /// the position keys. The path's knot data holds markers at distances along it: SplineCtrl_SetSpeed_Message (so each
+    /// piece takes its key time) and SplineCtrl_SetBankAngle_Message (the bank, every quarter second). The game faces the
+    /// object along the path (climbs tilt the nose) and smooths each bank change; turn (Y) and X tilt keys are not used.
+    /// Returns the script a trigger box starts (null = started with the race, nothing to start)
+    static Dictionary<string, object?>? Bank(Ids ids, string nm, Dictionary<string, object?> actor, TileSpot tile, JObj an, bool trig, bool loop, List<object?> actorsList, Action<string>? log, int k)
+    {
+        var keys = AnimEval.Keys(an);
+        var pts = keys.Select(q => new[] { q.Num("x"), q.Num("y"), q.Num("z") }).ToList();
+        var ts = keys.Select(q => q.Num("t")).ToList();
+        // the arc length of each piece (the game's path has the same knots + tangents as AnimEval's curve)
+        var curve = AnimEval.Curve(pts, false);
+        var cum = new List<double> { 0 };
+        for (int i = 0; i + 1 < pts.Count; i++) cum.Add(cum[i] + AnimEval.Length(curve.GetRange(i * 16, 17)));
+        double Dist(double t)
+        {
+            if (t <= ts[0]) return 0;
+            for (int i = 0; i + 1 < ts.Count; i++)
+                if (t <= ts[i + 1]) return cum[i] + (cum[i + 1] - cum[i]) * (ts[i + 1] - ts[i] < 1e-6 ? 1 : (t - ts[i]) / (ts[i + 1] - ts[i]));
+            return cum[^1];
+        }
+        double Speed(int i) => Math.Max(0.1, (cum[i + 1] - cum[i]) / Math.Max(0.05, ts[i + 1] - ts[i]));
+        // the editor's Z tilt -> the game's bank angle (degrees)
+        double BankAt(double t) => Math.Round(AnimEval.TiltAt(an, t).Rz, 1);
+        static Dictionary<string, object?> SpeedMsg(double v) => new() { ["_type"] = "SplineCtrl_SetSpeed_Message", ["Speed"] = v, ["ReturnSpeed"] = 0.0 };
+        static Dictionary<string, object?> BankMsg(double a) => new() { ["_type"] = "SplineCtrl_SetBankAngle_Message", ["Angle"] = a, ["ReturnAngle"] = 0.0 };
+        static Dictionary<string, object?> WaitMsg(double s) => new() { ["_type"] = "SplineCtrl_StopAndWait_Message", ["WaitTime"] = s };
+        var marks = new List<(double D, Dictionary<string, object?> Msg)>();
+        // each piece's speed where it starts (the first again on each loop); a piece with no length = a pause there
+        bool Hold(int i) => cum[i + 1] - cum[i] < 0.05;
+        int holds = 0;
+        for (int i = 0; i + 1 < pts.Count; i++)
+        {
+            double at = i == 0 ? 0.001 : cum[i] + 0.01;
+            if (Hold(i)) { marks.Add((at + 0.001, WaitMsg(Math.Max(0.05, ts[i + 1] - ts[i])))); holds++; }
+            else marks.Add((at, SpeedMsg(Speed(i))));
+        }
+        marks.Add((0.001, BankMsg(BankAt(ts[0]))));
+        double last = BankAt(ts[0]);
+        for (double t = ts[0] + 0.25; t < ts[^1] + 1e-6; t += 0.25)
+        {
+            double b = BankAt(t);
+            if (Math.Abs(b - last) < 0.5) continue;
+            marks.Add((Dist(t), BankMsg(b))); last = b;
+        }
+        if (Math.Abs(BankAt(ts[^1]) - last) >= 0.05) marks.Add((Math.Max(0, cum[^1] - 0.01), BankMsg(BankAt(ts[^1]))));
+        var sp = Spline(ids, nm + "_bankpath", pts, false);
+        ((Dictionary<string, object?>)sp["SplineData"]!)["knotData"] = marks.OrderBy(m => m.D).Select(m => (object?)new Dictionary<string, object?>
+        {
+            ["_type"] = "MovementControlData", ["distance"] = Math.Round(m.D, 3), ["Direction"] = 0L, ["ControlMessages"] = new List<object?> { m.Msg }, ["EventMessages"] = new List<object?>(),
+        }).ToList();
+        actorsList.Add(sp);
+        int first = Enumerable.Range(0, pts.Count - 1).FirstOrDefault(i => !Hold(i));
+        double v0 = Speed(first);
+        actor["MovementComponent"] = new Dictionary<string, object?>
+        {
+            ["_type"] = "IntelligentSplineFollowerMovementComponent", ["SerialisableUid"] = ids.Next(), ["ParentActorCreate"] = null, ["Spline"] = sp,
+            ["MovementType"] = loop ? 1L : 0L, ["StartSpeed"] = trig ? 0.0 : v0, ["MaxSpeed"] = trig ? 0.0 : v0, ["Acceleration"] = 1000.0,
+            ["SlowDownAtSplineEnds"] = 0.0, ["WaitAtSplineEnds"] = 0.0, ["StartBankAngle"] = BankAt(ts[0]), ["StartFromNearestPoint"] = 0L,
+            ["PullingActor"] = null, ["UsePivot"] = 0L, ["OriginToPivotDistForPuller"] = 0.0, ["OriginToPivotDistForThis"] = 0.0,
+            // the path mover leads with the back of a game object (see GameAngle): flipped, the front leads
+            ["RotationDamping"] = 0.1, ["AlignToGround"] = 0L, ["FlipModelOrientation"] = ModelImport.IsImportUid(tile.Uid) ? 0L : 1L,
+        };
+        int nb = marks.Count(m => (string)m.Msg["_type"]! == "SplineCtrl_SetBankAngle_Message");
+        log?.Invoke($"animation: object {k} keyframes with bank ({pts.Count} keys, {nb} bank markers{(holds > 0 ? $", {holds} pause(s)" : "")}, {ts[^1] - ts[0]:0.#} s, banking path mover like Amboy's planes; turn (Y) / X tilt keys not used)" + (loop ? ", loops" : "") + (trig ? ", trigger" : ""));
+        // a trigger box starts it by giving it its first speed
+        return trig ? Script(ids, nm + "_script", false, false, true, new() { SendItem(Send(actor, SpeedMsg(v0))) }) : null;
     }
 
     static Dictionary<string, object?> Uref(uint uid, string type) => new() { ["uid"] = uid.ToString("X8"), ["type"] = type };

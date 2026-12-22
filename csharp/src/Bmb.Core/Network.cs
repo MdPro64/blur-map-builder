@@ -580,7 +580,7 @@ public sealed class Network
         return (lo + (a - lo) * w, hi + (b - hi) * w);
     }
 
-    public List<AltRoute> AltRoutes(double y, IList<(double Lo, double Hi)>? corridor = null, double margin = 2.5)
+    public List<AltRoute> AltRoutes(double y, IList<(double Lo, double Hi)>? corridor = null, double margin = 2.5, List<Obstacle>? obstacles = null)
     {
         var main = Main; int n = main.Count;
         var o = new List<AltRoute>();
@@ -601,6 +601,15 @@ public sealed class Network
             for (int lane = 1; lane < lanes; lane++)
             {
                 var a = new AltRoute();
+                List<(double Lo, double Hi)>? clear = null;      // things standing in this lane
+                if (obstacles is { Count: > 0 })
+                    clear = Layout.ClearWay(main, obstacles, Enumerable.Range(0, n).Select(i =>
+                    {
+                        double h = main.WidthAt[i] / 2 - margin; var (_, w) = SplitWeight(main.Dist[i]);
+                        if (w <= 0) return (-h, h);
+                        var (a1, b1) = LaneRanges(main, main.Dist[i], lanes)[lane];
+                        return (-h + (a1 + h) * w, h + (b1 - h) * w);
+                    }).ToList());
                 for (int j = i0 - AltOnMain; j <= i1; j++)
                 {
                     if (!main.Closed && !(0 <= j && j < n)) continue;
@@ -609,6 +618,7 @@ public sealed class Network
                     var (_, w) = SplitWeight(s);
                     if (j < i0) w = 0.0;
                     var (la, lb) = LaneRanges(main, s, lanes)[lane];
+                    if (clear != null && w > 0) (la, lb) = clear[i];
                     var (baseLo, baseHi) = corridor != null ? corridor[i] : (-half, half);
                     double lo = baseLo + (la - baseLo) * w, hi = baseHi + (lb - baseHi) * w;
                     var (cx, cz) = main.Centre[i]; var (sx, sz) = main.Side(i); var (fx, fz) = main.Forward(i);
@@ -627,11 +637,13 @@ public sealed class Network
             int f0 = (int)Py.Round(j0);
             for (int j = f0 - AltOnMain; j < f0; j++)
                 if (main.Closed || (0 <= j && j < n)) { a.Points.Add(MainPt(j)); a.Logic.Add(j); }
+            var way = obstacles is { Count: > 0 } ? Layout.ClearWay(r, obstacles, Enumerable.Range(0, nb).Select(i => (-(r.WidthAt[i] / 2 - margin), r.WidthAt[i] / 2 - margin)).ToList()) : null;
             for (int i = 0; i < nb; i++)
             {
                 double half = r.WidthAt[i] / 2 - margin;
+                var (blo, bhi) = way != null ? way[i] : (-half, half);
                 var (cx, cz) = r.Centre[i]; var (sx, sz) = r.Side(i); var (fx, fz) = r.Forward(i);
-                a.Points.Add(new[] { cx - sx * half, y + r.Height[i], cz - sz * half, 2 * half, fx, fz });
+                a.Points.Add(new[] { cx + sx * blo, y + r.Height[i], cz + sz * blo, bhi - blo, fx, fz });
                 a.Logic.Add((int)Py.Round(j0 + (j1 - j0) * i / Math.Max(nb - 1, 1)));
             }
             int t0 = (int)Py.Round(j1);

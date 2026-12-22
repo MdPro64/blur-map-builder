@@ -128,7 +128,7 @@ public sealed partial class MapView
         // chevron panels on the outside of bends, as the build places them
         if (!clean)
         {
-            int room = 144 - (int)Math.Ceiling(r.Length / 48.0) - 6 - (D.Map.Truthy("obstacles") ? 24 : 0) - Layout.BigMin;
+            int room = Layout.TileCap(D.Map) - (int)Math.Ceiling(r.Length / 48.0) - 6 - (D.Map.Truthy("obstacles") ? 24 : 0) - Layout.BigMin;
             foreach (var (cs, lat) in Layout.ChevronPanels(r, room, D.Map))
             {
                 var a = r.At(cs - Layout.PanelLen / 2, lat); var b = r.At(cs + Layout.PanelLen / 2, lat);
@@ -429,10 +429,23 @@ public sealed partial class MapView
         }
     }
 
+    Road? _aiRoad; JObj? _aiMap; List<(double Lo, double Hi)>? _aiCor; List<Obstacle> _aiObs = new(); List<AltRoute> _aiAlts = new();
+    /// how many things stand on the road (AI path tab)
+    public (int Hard, int Soft) AiObstacles => (_aiObs.Count(o => o.Hard), _aiObs.Count(o => !o.Hard));
+
     void DrawAi(Road r, Network net, bool hasNet)
     {
-        var info = D.Info()!;
-        var cor = Layout.AiCorridor(r, info, D.Map);
+        // worked out once per change of the map (looking for a way around things is too slow for every frame)
+        if (_aiRoad != r || _aiMap != D.Map || _aiCor == null)
+        {
+            var info = D.Info()!;
+            // a road too long for its object list throws there: the AI path still shows, without obstacles
+            try { _aiObs = Layout.Obstacles(r, info, D.Map); _aiCor = Layout.AiCorridor(r, info, D.Map, _aiObs); }
+            catch (Exception e) when (e is not OutOfMemoryException) { _aiObs = new(); _aiCor = Layout.AiCorridor(r, info, D.Map, _aiObs); }
+            try { _aiAlts = hasNet ? net.AltRoutes(0.0, _aiCor, obstacles: _aiObs) : new(); } catch (Exception) { _aiAlts = new(); }
+            _aiRoad = r; _aiMap = D.Map;
+        }
+        var cor = _aiCor;
         (float, float)? la = null, lb = null, lc = null;
         void Seg(int i)
         {
@@ -455,10 +468,18 @@ public sealed partial class MapView
             var e = r.At(r.Dist[r.Count - 1], (cor[r.Count - 1].Lo + cor[r.Count - 1].Hi) / 2); var e0 = r.At(r.Dist[r.Count - 3], (cor[r.Count - 3].Lo + cor[r.Count - 3].Hi) / 2);
             Arrow(_top, e0.X, e0.Z, e.X, e.Z, 3, Rgba.Hex("#ffe14a"), 12);
         }
+        // what stands on the road, by its hit box from above: red = stops a car, orange = breaks or rolls away
+        foreach (var ob in _aiObs)
+        {
+            var q = ob.Poly.Select(p => ToScreen(p.X, p.Z)).ToList();
+            var fill = Rgba.Hex(ob.Hard ? "#ff2a2a" : "#ff8a3a"); var edge = Rgba.Hex(ob.Hard ? "#ff7070" : "#ffc090");
+            for (int i = 1; i + 1 < q.Count; i++) _top.Tri(q[0].X, q[0].Y, q[i].X, q[i].Y, q[i + 1].X, q[i + 1].Y, fill.WithA(0.75f));
+            for (int i = 0; i < q.Count; i++) { var e2 = q[(i + 1) % q.Count]; _top.Thick(q[i].X, q[i].Y, e2.X, e2.Y, ob.Hard ? 2 : 1.5f, edge); }
+        }
         if (hasNet)
             try
             {
-                foreach (var alt in net.AltRoutes(0.0))
+                foreach (var alt in _aiAlts)
                 {
                     (float X, float Y)? last = null;
                     for (int i = 0; i < alt.Points.Count; i += 2)

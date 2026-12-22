@@ -66,7 +66,8 @@ public sealed class ScrollHost : Panel
         var si = new SCROLLINFO { cbSize = (uint)Marshal.SizeOf<SCROLLINFO>(), fMask = 0x17 };       // SIF_ALL
         if (!GetScrollInfo(_c.Handle, 1, ref si)) { _bar.Visible = false; return; }
         _range = si.nMax - si.nMin + 1; _page = (int)si.nPage; _pos = si.nPos - si.nMin;
-        bool need = _range > _page + 1 && _page > 0;
+        bool need = _range > _page + (_c is ListBox ? 0 : 1) && _page > 0;
+        if (_c is ScrollableControl { AutoScroll: true, VerticalScroll.Visible: false }) need = false;      // Windows keeps the old numbers of a bar that is gone
         if (_bar.Visible != need) _bar.Visible = need;
         if (need) _bar.SetThumb(_range, _page, _pos);
     }

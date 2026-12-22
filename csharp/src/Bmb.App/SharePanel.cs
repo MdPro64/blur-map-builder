@@ -17,7 +17,7 @@ public sealed class SharePanel : Panel
 
     public SharePanel(MainForm f)
     {
-        _f = f; BackColor = Theme.Bg; AutoScroll = true; Padding = new Padding(24);
+        _f = f; BackColor = Theme.Bg; AutoScroll = true; Padding = new Padding(24); Look.DarkScroll(this);
         _car.Margin = _skin.Margin = _map.Margin = new Padding(0, 4, 8, 0);
         var col = new FlowLayoutPanel { FlowDirection = FlowDirection.TopDown, AutoSize = true, WrapContents = false, BackColor = Theme.Bg, Dock = DockStyle.Top };
         Controls.Add(col);

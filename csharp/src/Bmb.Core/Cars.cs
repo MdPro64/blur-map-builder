@@ -226,14 +226,14 @@ public static class CarModel
         public Rgba? DecalImage; public float[] DecalUv = Array.Empty<float>();
     }     // 9 floats / 6 floats / 1 per triangle
 
-    public static Body ReadGlbBody(string path)
+    public static Body ReadGlbBody(string path, Action<string>? log = null)
     {
         var g = ModelImport.ReadGlb(path);
         var (parts, _, _) = ModelImport.GameSpace(g);
         var trisL = new List<double[]>(); var uvsL = new List<double[]>();
         var looks = new List<(GlbMat? M, Pic? Img, double[] C)>();
         var glassL = new List<bool>(); var kindL = new List<byte>(); var matteL = new List<byte>(); var mats = new List<GlbMat?>();
-        var decalPic = DecalOnBody(g, parts);
+        (parts, var decalPic) = Decals.OnBody(g, parts, log);
         // TEST (2026-11-21): the cabin looks pure black in game - interior pictures x InteriorBoost, to see if it is only too dark
         var boosted = new Dictionary<GlbMat, Pic>();
         if (InteriorBoost > 1)
@@ -254,7 +254,7 @@ public static class CarModel
                 uv[2 * i] = p.Uv[2 * v]; uv[2 * i + 1] = p.Uv[2 * v + 1];
             }
             var mat = p.Mat >= 0 && p.Mat < g.Materials.Count ? g.Materials[p.Mat] : null;
-            looks.Add(mat != null && mat.Image != null ? (mat, decalPic.TryGetValue(p, out var dp) ? dp : boosted.TryGetValue(mat, out var bp) ? bp : mat.Image, mat.Colour[..3]) : (mat, null, mat != null ? mat.Colour[..3] : new[] { 0.7, 0.7, 0.7 }));
+            looks.Add(mat != null && mat.Image != null ? decalPic.TryGetValue(p, out var dp) ? (mat, dp, new double[] { 1, 1, 1 }) : (mat, boosted.TryGetValue(mat, out var bp) ? bp : mat.Image, mat.Colour[..3]) : (mat, null, mat != null ? mat.Colour[..3] : new[] { 0.7, 0.7, 0.7 }));
             trisL.Add(t); uvsL.Add(uv);
             for (int i = 0; i < nt; i++) { matteL.Add((byte)(mat?.Matte == true ? 1 : 0)); glassL.Add(mat?.Glass == true); kindL.Add((byte)(mat?.Paint == true ? 1 : mat?.Decal == true ? 2 : 0)); }
             mats.Add(mat);
@@ -272,58 +272,6 @@ public static class CarModel
         var decUv = new float[outUv.Length]; int d = 0;
         foreach (var u in decUvs) foreach (double v in u) decUv[d++] = (float)v;
         return new Body { Tri = tri, Uv = outUv, Image = image, Glass = glassL.ToArray(), Kind = kindL.ToArray(), Matte = matteL.ToArray(), DecalImage = decImg, DecalUv = decUv };
-    }
-
-    /// each decal picture (badge, sticker: a picture with see-through parts) laid over the colour of the body parts nearest to it, so
-    /// its see-through parts show the body colour instead of a solid box (the game's pictures for body parts have no see-through layer)
-    static Dictionary<GlbPart, Pic> DecalOnBody(Glb g, List<GlbPart> parts)
-    {
-        var o = new Dictionary<GlbPart, Pic>();
-        var avg = new Dictionary<Pic, double[]>();
-        double[] Mean(Pic p)
-        {
-            if (avg.TryGetValue(p, out var h)) return h;
-            double r = 0, gg = 0, b = 0; int n = 0;
-            for (int i = 0; i + 2 < p.Px.Length; i += 3 * 5) { r += p.Px[i]; gg += p.Px[i + 1]; b += p.Px[i + 2]; n++; }
-            return avg[p] = new[] { r / Math.Max(1, n), gg / Math.Max(1, n), b / Math.Max(1, n) };
-        }
-        double[] ColourOf(GlbMat m)
-        {
-            if (m.Image != null) { var h = Mean(m.Image); return new[] { h[0] * Math.Min(1, m.Colour[0]), h[1] * Math.Min(1, m.Colour[1]), h[2] * Math.Min(1, m.Colour[2]) }; }
-            return new[] { 255 * Srgb(m.Colour[0]), 255 * Srgb(m.Colour[1]), 255 * Srgb(m.Colour[2]) };
-        }
-        var cents = new List<(double X, double Y, double Z, GlbMat M)>();
-        foreach (var p in parts)
-        {
-            var m = p.Mat >= 0 && p.Mat < g.Materials.Count ? g.Materials[p.Mat] : null;
-            if (m == null || m.Decal || m.Glass) continue;
-            for (int t = 0; t + 2 < p.Tri.Length; t += 3)
-            {
-                double x = 0, y = 0, z = 0;
-                for (int k = 0; k < 3; k++) { int v = p.Tri[t + k]; x += p.Pos[3 * v]; y += p.Pos[3 * v + 1]; z += p.Pos[3 * v + 2]; }
-                cents.Add((x / 3, y / 3, z / 3, m));
-            }
-        }
-        foreach (var p in parts)
-        {
-            var m = p.Mat >= 0 && p.Mat < g.Materials.Count ? g.Materials[p.Mat] : null;
-            if (m == null || !m.Decal || cents.Count == 0) continue;
-            double cx = 0, cy = 0, cz = 0; int n = 0;
-            foreach (int v in p.Tri) { cx += p.Pos[3 * v]; cy += p.Pos[3 * v + 1]; cz += p.Pos[3 * v + 2]; n++; }
-            if (n == 0) continue;
-            cx /= n; cy /= n; cz /= n;
-            var near = cents.OrderBy(c => (c.X - cx) * (c.X - cx) + (c.Y - cy) * (c.Y - cy) + (c.Z - cz) * (c.Z - cz)).Take(12).ToList();
-            var bg = new double[3];
-            foreach (var c in near) { var col = ColourOf(c.M); for (int q = 0; q < 3; q++) bg[q] += col[q] / near.Count; }
-            var src = m.Alpha!; var rgb = new byte[src.W * src.H * 3];
-            for (int i2 = 0; i2 < src.W * src.H; i2++)
-            {
-                double a = src.Px[4 * i2 + 3] / 255.0 * Math.Max(0, Math.Min(1, m.A));
-                for (int q = 0; q < 3; q++) rgb[3 * i2 + q] = (byte)Math.Max(0, Math.Min(255, src.Px[4 * i2 + q] * a + bg[q] * (1 - a)));
-            }
-            o[p] = new Pic(src.W, src.H, rgb);
-        }
-        return o;
     }
 
     /// the decal pictures (badges, stickers: pictures with see-through parts) side by side in one picture with their
@@ -555,7 +503,7 @@ public static class CarGlb
     static readonly Regex Level = new("\\x1c\\x00\\x00\\x00(....)(....)\\x01\\x00\\x00\\x00(....)DXT1\\x00\\x00\\x00\\x00\\x03\\x00\\x00\\x00RA\\x00\\x00(....)", RegexOptions.Singleline | RegexOptions.CultureInvariant | RegexOptions.Compiled);
     static readonly Regex PicName = new("([A-Za-z0-9_]{3,})RA\\x01", RegexOptions.CultureInvariant | RegexOptions.Compiled);
 
-    static (byte, byte, byte, byte) LightBytes(double nx, double ny, double nz)
+    internal static (byte, byte, byte, byte) LightBytes(double nx, double ny, double nz)
     {
         static byte C(double v) => (byte)Math.Max(0, Math.Min(255, Py.Round(v)));
         return (C(71 + 15 * ny), C(119 - 37 * ny), C(127 + 45 * nz), C(127 - 47 * nx));
@@ -728,7 +676,7 @@ public static class CarGlb
         GlassElement = null; GlassFrom = null; AlphaElement = null;
         var (meshes, rooms) = Rooms(M);
         int vroom = rooms.Sum(r => r.M.Data1[0].VCount), iroom = rooms.Sum(r => IndexRoom(r.M));
-        var raw = CarModel.ReadGlbBody(glbPath);
+        var raw = CarModel.ReadGlbBody(glbPath, log);
         var fitted = CarModel.FitGlb(raw, CarModel.ReadGameCar(root, CarModel.FitCar(car)), CarModel.FitOf(car));
         // three groups of triangles: glass (see-through or named glass in the .glb), the body's paint + decals, and the rest (trim)
         int nt = fitted.Length / 9;
@@ -869,6 +817,9 @@ public static class CarGlb
             if (CarModel.Corner(e.Name) != null && (CarModel.Kind(e.Name) is "tyre" or "rim" || e.Name.ToLowerInvariant().StartsWith("e_wheel_"))) spots.Add((e.M[9], e.M[11], e.M[10]));
         foreach (var (x, fwd, up) in spots)
             foreach (var d in new[] { new[] { -.2, -.4, -.4 }, new[] { .2, .4, .4 } }) extra.Add(new[] { x + d[0], up + d[1], fwd + d[2] });
+        // the glass sits in light-cover parts the game only shows within 10 m of the camera, and some body triangles in interior parts it
+        // only shows within 20 m: with the chase camera at about that distance they came and went while driving
+        ShowFar(data, M, bodyRooms.Select(r => r.M).Concat(CoverUsed), log);
         HideLights(data, M, meshes, log);
         GrowBoxes(data, M, pts, extra, log);
         PutTexture(data, raw.Image, log, clear: glassRoom != null && CarModel.ClearGlass(car));
@@ -1108,6 +1059,27 @@ public static class CarGlb
         return (lo, hi);
     }
 
+    /// where a wheel of the car model sits: the wheel car's tyre size, and how far out the middle of this model's tyre lies
+    internal static (double Dia, double Out)? WheelSpot(byte[] body, byte[] wheelModel, string corner)
+    {
+        static List<MeshRow> Tyres(ModelInfo m, string corner) => Rooms(m).Meshes.Where(r => { var el = r.El.ToLowerInvariant().Replace("_", ""); return el.Contains("tyre") && el.Contains(corner) && r.S >= 0 && r.M.FaceType == 1 && m.VStreams[r.S].Def[0].Type == 9; }).ToList();
+        var M = CpModel.Read(body); var S = CpModel.Read(wheelModel);
+        var d = Tyres(M, corner); var s = Tyres(S, corner);
+        if (d.Count == 0) return null;
+        var (dlo, dhi) = Bounds(body, M, d); var (slo, shi) = s.Count > 0 ? Bounds(wheelModel, S, s) : (dlo, dhi);
+        double ex = d[0].M.Object < M.AllElements.Count ? M.AllElements[d[0].M.Object].M[9] : 0;
+        return (Math.Max(shi[1] - slo[1], shi[2] - slo[2]), (ex < 0 ? -1 : 1) * (dlo[0] + dhi[0]) / 2);
+    }
+
+    /// every box of a wheel face file (its elements, the model, the parts' "show within" list) becomes this one
+    internal static void SetBoxes(byte[] d, ModelInfo M, double[] box)
+    {
+        int at = BoundsAt(d, M);
+        if (at >= 0) for (int k = 0; k < M.MeshInfos.Count; k++) Box6(box).CopyTo(d, at + 36 * k + 4);
+        foreach (var old in M.AllElements.Select(e => e.Box).Concat(M.ModelBoxes).ToList())
+            if (old[0] < old[3]) Replace(d, Box6(old), Box6(box), d.Length);
+    }
+
     /// points of a custom wheel in the format of the target stream (made like the body's: half position, normal bytes), every other
     /// channel (picture spot, colour, light bytes) copied from the target part's own nearest point (same x / radius), so none holds nonsense
     static (VStreamInfo Vs, byte[] Data, int[] Strip) Synthesise(double[] pts, double[] nrm, List<(int A, int B, int C)> faces, VStreamInfo dv, byte[] orig, int vbase, int stride, int vOff, int vCount)
@@ -1116,7 +1088,8 @@ public static class CarGlb
         var vs = new VStreamInfo { Bytes = stride, Count = n, Start = 0, Length = n * stride, Def = dv.Def, Offs = dv.Offs };
         var d = new byte[n * stride];
         var lay = Layout2(dv);
-        int k = lay.FindIndex(q => q.T == 0xB && q.Ch == 3), nOff = k >= 0 ? lay[k].Off : -1;
+        int k = lay.FindIndex(q => q.T == 0xB && q.Ch == 3), nOff = k >= 0 ? lay[k].Off : -1, k9 = lay.FindIndex(q => q.T == 0xB && q.Ch == 9), lOff = k9 >= 0 ? lay[k9].Off : -1;
+        bool plain = !lay.Any(q => q.T == 9 && q.Ch == 5);
         var tx = new double[vCount]; var tr = new double[vCount];
         for (int j = 0; j < vCount; j++)
         {
@@ -1141,6 +1114,8 @@ public static class CarGlb
             Array.Copy(orig, dv.Start + stride * (vbase + vOff + best), d, i * stride, stride);
             int a = i * stride;
             B.Put(d, a, (Half)pts[3 * i]); B.Put(d, a + 2, (Half)pts[3 * i + 1]); B.Put(d, a + 4, (Half)pts[3 * i + 2]);
+            // a rim (no picture): the light bytes follow the direction of each point; one point's bytes on all of them left the rim black
+            if (plain && lOff >= 0) { var (l0, l1, l2, l3) = LightBytes(nrm[3 * i], nrm[3 * i + 1], nrm[3 * i + 2]); d[a + lOff] = l0; d[a + lOff + 1] = l1; d[a + lOff + 2] = l2; d[a + lOff + 3] = l3; }
             if (nOff >= 0)
             {
                 d[a + nOff] = (byte)Math.Max(0, Math.Min(254, Py.Round(127 + 127 * nrm[3 * i]))); d[a + nOff + 1] = (byte)Math.Max(0, Math.Min(254, Py.Round(127 + 127 * nrm[3 * i + 1])));
@@ -1180,6 +1155,39 @@ public static class CarGlb
             sb.AppendLine($"{r.El,-30} elem x {e.M[9]:0.00} y {e.M[10]:0.00} z {e.M[11]:0.00}  v {d0.VCount} (lods {r.M.Data1.Count}) idxroom {IndexRoom(r.M)} f {d0.FaceCount} ft {r.M.FaceType}  local lo [{lo[0]:0.000} {lo[1]:0.000} {lo[2]:0.000}] hi [{hi[0]:0.000} {hi[1]:0.000} {hi[2]:0.000}]  stream {r.S} [{string.Join(" ", vs.Def.Select(q => $"{q.Type}/{q.Channel}/{q.Sub}"))}] stride {vs.Bytes}");
         }
         return sb.ToString();
+    }
+
+    /// where each mesh's record in the "show within" list is (box 6 floats, nearest, farthest distance), or -1: after the vertex data, one
+    /// blank record, then one a mesh
+    static int BoundsAt(byte[] d, ModelInfo M)
+    {
+        int n = M.MeshInfos.Count, from = Math.Max(M.VStreams.Max(v => v.Start + v.Count * v.Bytes), M.FStreams.Max(f => f.Start + 2 * f.Count));
+        static bool Ra(byte[] d, int i) => d[i] == 0x52 && d[i + 1] == 0x41 && d[i + 2] == 0 && d[i + 3] == 0;
+        for (int i = from; i + 36 * (n + 1) <= d.Length; i++)
+        {
+            if (!Ra(d, i)) continue;
+            bool ok = true;
+            for (int k = 1; k <= n && ok; k++) ok = Ra(d, i + 36 * k) && BitConverter.ToSingle(d, i + 36 * k + 28) < -1e37f && BitConverter.ToSingle(d, i + 36 * k + 32) >= 1f;
+            ok = ok && !(BitConverter.ToSingle(d, i + 28) < -1e37f);         // the record before them is not one of them
+            if (ok) return i + 36;
+        }
+        return -1;
+    }
+
+    /// these meshes are drawn at any distance (the game hides small parts beyond 10 / 20 / 50 m)
+    internal static int ShowFar(byte[] d, ModelInfo M, IEnumerable<MeshInfo> list, Action<string>? log)
+    {
+        int at = BoundsAt(d, M), done = 0;
+        if (at < 0) { log?.Invoke("   (the list of show distances was not found: far away some parts may not be drawn)"); return 0; }
+        foreach (var m in list.Distinct())
+        {
+            int k = M.MeshInfos.IndexOf(m); if (k < 0) continue;
+            int p = at + 36 * k + 32;
+            if (BitConverter.ToSingle(d, p) > 1e30f) continue;
+            B.Put(d, p, 0x7E800000u); done++;
+        }
+        if (done > 0) log?.Invoke($"   {done} part(s) the game hides at 10 - 50 m are now drawn at any distance");
+        return done;
     }
 
     static void HideLights(byte[] d, ModelInfo M, List<MeshRow> meshes, Action<string> log)
@@ -1288,7 +1296,7 @@ public static class CarGlb
         }
     }
 
-    static Dictionary<(int, int), int> LodRecords(byte[] data, ModelInfo M)
+    internal static Dictionary<(int, int), int> LodRecords(byte[] data, ModelInfo M)
     {
         var o = new Dictionary<(int, int), int>();
         int start = 0;
@@ -1726,7 +1734,54 @@ public static class CarLogo
 
 public static class CarIcon
 {
-    public const string Auto = "auto"; const int Wide = 480;
+    public const string Auto = "auto", Own = "own"; const int Wide = 480;
+    public const string Folder = "icons";                          // maps\cars\icons\ : the user's own mini icon pictures (car key "mini_pic")
+    public static string FilePath(string file) => Path.Combine(Paths.Tracks, "cars", Folder, file);
+    const int MaxH = 200;                                           // the game's own mini icons are flat side views: a tall picture is fitted in 480 x 200
+
+    /// the user's picture as the icon's shape: see-through parts are the background; a picture with none uses its corner colour
+    /// as the background. Empty edges are cut off, then it is fitted in 480 x 200 (centred left to right)
+    public static (bool[] Px, int W, int H) PicMask(string path)
+    {
+        using var src0 = new Bitmap(path);
+        using var src = new Bitmap(src0.Width, src0.Height, System.Drawing.Imaging.PixelFormat.Format32bppArgb);
+        using (var g = Graphics.FromImage(src)) g.DrawImage(src0, 0, 0, src0.Width, src0.Height);
+        int sw = src.Width, sh = src.Height;
+        var d = src.LockBits(new Rectangle(0, 0, sw, sh), System.Drawing.Imaging.ImageLockMode.ReadOnly, System.Drawing.Imaging.PixelFormat.Format32bppArgb);
+        var raw = new byte[sw * sh * 4];
+        try { for (int y = 0; y < sh; y++) System.Runtime.InteropServices.Marshal.Copy(d.Scan0 + y * d.Stride, raw, y * sw * 4, sw * 4); }
+        finally { src.UnlockBits(d); }
+        bool alpha = false;
+        for (int i = 3; i < raw.Length; i += 4) if (raw[i] < 128) { alpha = true; break; }
+        int br = 0, bg = 0, bb = 0;
+        foreach (var (cx, cy) in new[] { (0, 0), (sw - 1, 0), (0, sh - 1), (sw - 1, sh - 1) }) { int i = (cy * sw + cx) * 4; bb += raw[i]; bg += raw[i + 1]; br += raw[i + 2]; }
+        br /= 4; bg /= 4; bb /= 4;
+        var on = new bool[sw * sh];
+        int x0 = sw, y0 = sh, x1 = -1, y1 = -1;
+        for (int y = 0; y < sh; y++)
+            for (int x = 0; x < sw; x++)
+            {
+                int i = (y * sw + x) * 4;
+                bool v = alpha ? raw[i + 3] >= 128 : Math.Abs(raw[i + 2] - br) + Math.Abs(raw[i + 1] - bg) + Math.Abs(raw[i] - bb) > 90;
+                if (!v) continue;
+                on[y * sw + x] = true; x0 = Math.Min(x0, x); x1 = Math.Max(x1, x); y0 = Math.Min(y0, y); y1 = Math.Max(y1, y);
+            }
+        if (x1 < 0) throw new ArgumentException("the picture has no shape (all background)");
+        int cw = x1 - x0 + 1, ch = y1 - y0 + 1;
+        double k = Math.Min((double)Wide / cw, (double)MaxH / ch);
+        int dw = Math.Max(1, (int)Math.Round(cw * k)), dh = Math.Max(1, (int)Math.Round(ch * k)), ox = (Wide - dw) / 2;
+        var px = new bool[Wide * dh];
+        for (int y = 0; y < dh; y++)
+            for (int x = 0; x < dw; x++)
+            {
+                // a pixel is on when most of the picture under it is on
+                int sx0 = x0 + (int)(x / k), sy0 = y0 + (int)(y / k), sx1 = Math.Max(sx0 + 1, x0 + (int)((x + 1) / k)), sy1 = Math.Max(sy0 + 1, y0 + (int)((y + 1) / k));
+                int n = 0, c = 0;
+                for (int q = sy0; q < sy1 && q <= y1; q++) for (int p = sx0; p < sx1 && p <= x1; p++) { n++; if (on[q * sw + p]) c++; }
+                px[y * Wide + ox + x] = n > 0 && c * 2 >= n;
+            }
+        return (px, Wide, dh);
+    }
     public static readonly string[] Sheets = "abcd".Select(c => $"\\ui\\data\\ipf\\car_icons_{c}.ipf").ToArray();
     static readonly byte[] Head = Convert.FromHexString("010000000000803f0000803f0000803f0e0010000f000f001000110000000000ff00");
 
@@ -1852,6 +1907,7 @@ public static class CarIcon
 
     public static string Choice(Pak root, JObj car)
     {
+        if (car.Truthy("mini_pic") && File.Exists(FilePath(car.Str("mini_pic")!))) return Own;
         string? c = car.Str("mini_icon");
         if (!string.IsNullOrEmpty(c) && (c == Auto || GameShapes(root).ContainsKey(c.ToLowerInvariant()))) return c == Auto ? c : c.ToLowerInvariant();
         return car.Truthy("body_glb") ? Auto : car.Str("base")!.ToLowerInvariant();
@@ -1872,9 +1928,10 @@ public static class CarIcon
                 if (Sheets[(int)car.Int("class")] != sheet || have.Contains(name.ToLowerInvariant())) continue;
                 string c = Choice(root, car);
                 if (c == Auto) { var (px, w, h) = SideMask(root, car); add.Add(MaskShape(name.ToLowerInvariant(), px, w, h)); }
+                else if (c == Own) { var (px, w, h) = PicMask(FilePath(car.Str("mini_pic")!)); add.Add(MaskShape(name.ToLowerInvariant(), px, w, h)); }
                 else add.Add(Renamed(GameShapes(root)[c], name.ToLowerInvariant()));
                 count++;
-                log($"   mini icon {name} (class {"ABCD"[(int)car.Int("class")]}): {(c == Auto ? "side view" : "like " + c)}");
+                log($"   mini icon {name} (class {"ABCD"[(int)car.Int("class")]}): {(c == Auto ? "side view" : c == Own ? "own picture " + car.Str("mini_pic") : "like " + c)}");
             }
             B.Put(d, at, (uint)count);
             o.Add(new(sheet, B.Concat(d, add.ToArray())));
@@ -2135,6 +2192,7 @@ public static partial class CarBuild
             int dynRow = amax.RowOfUid(dynUid), paintRow = amax.RowOfUid(paintUid);   // (read again below when an own sound adds a row)
             var sets = new Dictionary<string, double>(carVals);
             foreach (var f in new[] { "wheelScaleFront", "wheelScaleRear", "wheelDepthFront", "wheelDepthRear" }) sets[f] = amax.Get(wi, f);
+            if (WheelFaces.For(car) is { } wf) { sets["wheelScaleFront"] = wf.ScaleF; sets["wheelScaleRear"] = wf.ScaleR; sets["wheelDepthFront"] = wf.DepthF; sets["wheelDepthRear"] = wf.DepthR; }
             sets["wheelModel"] = amax.RowOfUid(wheelUid);
             if (logo) sets["Manufacturer"] = amax.RowOfUid(manUid);
             if (glassSet != 0) sets["baseVehicle.materialOverrides"] = amax.RowOfUid(glassSet);
@@ -2216,6 +2274,10 @@ public static partial class CarBuild
                     if (ownRow >= 0) { amaxNow.Set(ctx.Data, ctx.Blocks[0], vt, "vehicleAudioEntity", ownRow); amaxNow.Set(ctx.Data, ctx.Blocks[0], vt, "aiVehicleAudioEntity", aiRow); }
                     if (wheelRow >= 0) { amaxNow.Set(ctx.Data, ctx.Blocks[0], vt, "dryWheelAudioEntity", wheelRow); amaxNow.Set(ctx.Data, ctx.Blocks[0], vt, "aiDryWheelAudioEntity", aiWheelRow); }
                 });
+                // a Legend / boss version that shows the same wheel file needs the same size and depth, or the wheel stands beside its car
+                if (WheelFaces.For(car) != null)
+                    foreach (var (other, oi) in new Db(amaxD).Cars().Where(q => q.Value != ti && TryWheelFile(amaxNow, q.Key).Equals(TryWheelFile(amaxNow, target), StringComparison.OrdinalIgnoreCase)).ToList())
+                        amaxD = KslfWrite.EditObject(amaxD, oi, ctx => { foreach (var f in new[] { "wheelScaleFront", "wheelScaleRear", "wheelDepthFront", "wheelDepthRear" }) amaxNow.Set(ctx.Data, ctx.Blocks[0], vt, f, sets[f]); });
                 if (CarExhaust.ToWrite(car, CarExhaust.Game(target).Count) is { Count: > 0 } exR)
                 {
                     try { amaxD = CarExhaust.Write(amaxD, new Db(amaxD).Cars()[target], exR); log($"   own exhaust flames: {exR.Count} pipe(s)"); }
@@ -2315,6 +2377,18 @@ public static partial class CarBuild
         return (o.ToArray(), amax.Get(wi, "wheelDepthFront"));
     }
 
+    /// look only (bmbcli wheelrec): the wheel numbers and wheel file of a car in a built amax.bin
+    public static string WheelRecord(byte[] amax, string car)
+    {
+        var a = new Db(amax); int i = a.Cars()[car];
+        return $"{car}: size {a.Get(i, "wheelScaleFront"):0.0000} {a.Get(i, "wheelScaleRear"):0.0000} depth {a.Get(i, "wheelDepthFront"):0.0000} {a.Get(i, "wheelDepthRear"):0.0000} file {WheelFile(a, car)}";
+    }
+
+    /// the size number of a game car's wheel face
+    internal static double WheelScale(string car) { var amax = AmaxOrig(); return amax.Get(amax.Cars()[car], "wheelScaleFront"); }
+
+    /// where a game car's wheel face file is in root.pak
+    public static string FaceFile(string car) => $"models\\vehicles\\wheels\\{WheelFile(AmaxOrig(), car).ToLowerInvariant()}.model";
     public static string WheelFileIn(byte[] amax, string car) => WheelFile(new Db(amax), car);
     static string TryWheelFile(Db amax, string car) { try { return WheelFile(amax, car); } catch (Exception) { return ""; } }
     static string WheelFile(Db amax, string car)
@@ -2361,6 +2435,8 @@ public static partial class CarBuild
             byte[]? body = car.Truthy("body_glb") ? CarGlb.GlbModel(src, car, Path.Combine(Paths.Tracks, "cars", car.Str("body_glb")!), log) : other ? (byte[])CarModel.ModelBytes(src, CarModel.ModelPath(bas)).Clone() : null;
             var custom = CarWheels.Load(car, log);          // the car's own wheels (.glb), or null: then everything below is as it always was
             if (custom != null && body == null) body = (byte[])CarModel.ModelBytes(src, CarModel.ModelPath(bas)).Clone();
+            var faces = custom != null ? WheelFaces.For(car, log) : null;       // the rim (and tyre) with the .glb's own pictures, or null: one plain colour
+            if (faces != null) custom = faces.Rest;
             bool customDone = custom != null && CarGlb.SwapCustomWheels(body!, CarModel.ModelBytes(src, CarModel.ModelPath(modelCar)), src, wheelCar, log, custom);
             if (!customDone && other) CarGlb.SwapWheels(body!, CarModel.ModelBytes(src, CarModel.ModelPath(modelCar)), src, wheelCar, log);
             if (Replaces(car) is { } target)
@@ -2377,14 +2453,14 @@ public static partial class CarBuild
                 {
                     var face = CarModel.ModelBytes(src, $"models\\vehicles\\wheels\\{cw.ToLowerInvariant()}.model");
                     // custom wheels draw their own rim: the game's face file (of the replaced car, and of any car sharing it) shows nothing
-                    o.Add(new($"\\models\\vehicles\\wheels\\{tw.ToLowerInvariant()}.model", customDone ? CarWheels.BlankFace(face) : face));
+                    o.Add(new($"\\models\\vehicles\\wheels\\{tw.ToLowerInvariant()}.model", customDone ? faces?.Face ?? CarWheels.BlankFace(face) : face));
                 }
             }
             else if (body != null) o.Add(new("\\models\\vehicles\\" + name + ".model", body));
             string w = WheelFile(amax, car.Truthy("wheels") ? car.Str("wheels")! : car.Str("base")!).ToLowerInvariant();
             var faceBytes = CarModel.ModelBytes(src, $"models\\vehicles\\wheels\\{w}.model");
-            o.Add(new("\\models\\vehicles\\wheels\\" + name + ".model", customDone ? CarWheels.BlankFace(faceBytes) : faceBytes));
-            if (customDone) log($"   custom wheels: the game's rim face is switched off for {name} (the .glb is the whole wheel)");
+            o.Add(new("\\models\\vehicles\\wheels\\" + name + ".model", customDone ? faces?.Face ?? CarWheels.BlankFace(faceBytes) : faceBytes));
+            if (customDone && faces == null) log($"   custom wheels: the game's rim face is switched off for {name} (the .glb is the whole wheel)");
         }
         return o;
     }

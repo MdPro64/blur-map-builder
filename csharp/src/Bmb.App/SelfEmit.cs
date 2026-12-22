@@ -59,7 +59,8 @@ public sealed partial class MainForm
             Ok("a click on the sphere picks it", V3.EmSel == 0);
             G.SimMove(sx + 30, sy + 10); G.SimMove(sx + 60, sy + 20); G.SimUp(sx + 60, sy + 20); undo++; await Pump(150);
             var e = V3.EmGet("sound", 0)!;
-            Ok($"dragging moves it ({e.Num("x"):0.#}, {e.Num("z"):0.#})", Math.Abs(e.Num("x") - (r0[0] + 20)) > 1 || Math.Abs(e.Num("z") - r0[2]) > 1);
+            // (the click can land on any of its arrows, depending on the shape of the view: any axis counts)
+            Ok($"dragging moves it ({e.Num("x"):0.#}, {e.Num("y"):0.#}, {e.Num("z"):0.#})", Math.Abs(e.Num("x") - (r0[0] + 20)) > 1 || Math.Abs(e.Num("y") - (r0[1] + 2)) > 1 || Math.Abs(e.Num("z") - r0[2]) > 1);
         }
         Shot("emit_2_dragged");
         V3.EmFieldTest("id", "bell"); undo++; await Pump(100);

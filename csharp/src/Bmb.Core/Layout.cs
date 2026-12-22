@@ -19,7 +19,7 @@ public sealed class AidInfo
     public Dictionary<string, int> Gates = new(); public bool Closed;
 }
 
-public static class Layout
+public static partial class Layout
 {
     const double HalfPi = Math.PI / 2;
     public const double PickupStepDefault = 150.0; public const int PickupPerRowDefault = 5, MaxPickups = 109, LampPlacedMax = 340, BigMin = 6;
@@ -38,6 +38,11 @@ public static class Layout
     static readonly HashSet<string> FixedKinds = new(new[] { "road", "line", "linebox", "block" }.Concat(Fe.Arches.Select(a => a.Name)));
     public static bool IsFixed(string key) => FixedKinds.Contains(key.Split(':')[0]);
     public static int TileFree = 144;
+    /// "More room" of a map: twice the big objects, breakables and ground models (docs/map_limits.md)
+    public static bool MoreRoom(JObj m) => m.Truthy("more_room");
+    public static int TileCap(JObj m) => MoreRoom(m) ? 288 : 144;
+    public static int LampCap(JObj m) => MoreRoom(m) ? 712 : 356;
+    public static int LampMax(JObj m) => MoreRoom(m) ? 680 : LampPlacedMax;
 
     public static readonly Dictionary<string, double[]> ObjectBox = MakeBox();
     static Dictionary<string, double[]> MakeBox()
@@ -228,31 +233,40 @@ public static class Layout
         }
         var kinds = spots.Select(t => TileKind(t.Uid)).ToList();
         var groups = new List<(string Key, List<TileSpot> L)>();
+        // More room: small models that the build joins. The editor still shows each one, but counts the joined models
+        var join = JoinModels.Building(m); int cap = TileCap(m), used = spots.Count;
+        var plan = join ?? JoinModels.Plan(m, false); used += plan.Models.Count;
+        bool Joined(string key) => plan.Objs.Count > 0 && plan.Objs.Contains(int.Parse(key[4..]));
         foreach (var (sp, key) in PlacedSpots(m).Tiles)
         {
+            if (join != null && Joined(key)) continue;
             var g = groups.FirstOrDefault(q => q.Key == key);
             if (g.L == null) { g = (key, new()); groups.Add(g); }
             g.L.Add(sp);
         }
         var placed = new List<(TileSpot, string)>();
+        if (join != null) for (int i = 0; i < plan.Models.Count; i++) placed.Add((new TileSpot { X = plan.Models[i].X, Y = Fe.GroundY, Z = plan.Models[i].Z, Uid = plan.Models[i].Def }, $"join:{i}"));
         foreach (var (key, g) in groups)
         {
-            if (spots.Count + placed.Count + g.Count > 144) continue;
+            int need = Joined(key) ? 0 : g.Count;
+            if (used + need > cap) continue;
+            used += need;
             placed.AddRange(g.Select(s => (s, key)));
         }
-        TileFree = 144 - spots.Count - placed.Count;
+        TileFree = cap - used;
         foreach (var (sp, key) in placed) { spots.Add(sp); kinds.Add(key); }
         if (SceneryOn(m, "chevrons"))
-            foreach (var (s, lat) in ChevronPanels(road, 144 - spots.Count - BigMin, m))
+            foreach (var (s, lat) in ChevronPanels(road, cap - used - BigMin, m))
             {
+                used++;
                 var (x, z, a) = road.At(s, lat);
                 spots.Add(new TileSpot { X = x, Y = Y(road, s), Z = z, Uid = Fe.ChevronDefUid, Turn = a - HalfPi });
                 kinds.Add("chevron");
             }
-        var big = BigSpots(road, info, 144 - spots.Count, m);
+        var big = BigSpots(road, info, cap - used, m);
         spots.AddRange(big);
-        kinds.AddRange(big.Select(t => TileKind(t.Uid)));
-        if (spots.Count > 144) throw new InvalidOperationException($"too many objects: {spots.Count}");
+        kinds.AddRange(big.Select(t => TileKind(t.Uid))); used += big.Count;
+        if (used > cap) throw new InvalidOperationException($"too many objects: {spots.Count}");
         return ApplyEdits(spots, kinds, m.Obj("edits"));
     }
 
@@ -361,15 +375,16 @@ public static class Layout
     public static (List<LampSpot> Spots, List<string> Keys) LampSpotsK(Road road, AidInfo info, JObj m, double spread = 1.0)
     {
         var placed = PlacedSpots(m).Lamps;
-        if (placed.Count > LampPlacedMax) placed = placed.GetRange(0, LampPlacedMax);
+        int cap = LampCap(m);
+        if (placed.Count > LampMax(m)) placed = placed.GetRange(0, LampMax(m));
         var spots = LampSpots0(road, info, m, spread);
         for (int i = 0; i < 60; i++)
         {
-            if (spots.Count + placed.Count <= 356) break;
+            if (spots.Count + placed.Count <= cap) break;
             spread *= 1.15;
             spots = LampSpots0(road, info, m, spread);
         }
-        if (spots.Count > 356 - placed.Count) spots = spots.GetRange(0, 356 - placed.Count);
+        if (spots.Count > cap - placed.Count) spots = spots.GetRange(0, cap - placed.Count);
         var kinds = spots.Select(LampKind).Concat(placed.Select(p => p.Key)).ToList();
         spots.AddRange(placed.Select(p => p.Sp));
         return ApplyEdits(spots, kinds, m.Obj("edits"));
@@ -838,20 +853,6 @@ public static class Layout
     }
 
     // ---- the AI ------------------------------------------------------------------------------------------------------
-    static List<(double, double, double, double)> BlockedSpans(Road road, AidInfo info, JObj m)
-    {
-        var (L, _, W) = Fe.Container;
-        var spans = new List<(double, double, double, double)>();
-        foreach (var (s, lane, g) in ObstacleGroups(road, info, m))
-        {
-            double other = new[] { -1, 0, 1 }[(g + 1) % 3] * road.WAt(s) / 4;
-            spans.Add((s - 6, s + 6, lane - 7, lane + 7));
-            foreach (var (ds, lat) in new[] { (12.0, lane), (40.0, other) })
-                spans.Add((s + ds - W / 2 - 1, s + ds + W / 2 + 1, lat - L / 2 - 1.5, lat + L / 2 + 1.5));
-        }
-        return spans;
-    }
-
     public static List<(double S, double Lat)> ProjectSeq(Road road, IEnumerable<(double X, double Z)> pts)
     {
         int n = road.Count, i0 = -1;
@@ -907,52 +908,29 @@ public static class Layout
         return o;
     }
 
-    public static List<(double Lo, double Hi)> AiCorridor(Road road, AidInfo info, JObj m, double lead = 70.0, double margin = 2.5)
+    public static List<(double Lo, double Hi)> AiCorridor(Road road, AidInfo info, JObj m, List<Obstacle>? obstacles = null, double margin = 2.5)
     {
         var net = Network.Get(m, road);
-        var o = AiCorridor0(road, info, m, lead, margin);
-        if (net.Splits.Count > 0) for (int i = 0; i < o.Count; i++) o[i] = net.MainLane(i, o[i].Lo, o[i].Hi);
-        return o;
-    }
-
-    static List<(double Lo, double Hi)> AiCorridor0(Road road, AidInfo info, JObj m, double lead, double margin)
-    {
         var prof = AiProfile(road, m);
-        var o = new List<(double, double)>();
-        if (prof != null)
+        var obs = obstacles ?? Obstacles(road, info, m);
+        double lane = m.Obj("ai_path") is { } p && p.ContainsKey("lane") ? p.Num("lane") : AiLane;
+        if (obs.Count > 0)
         {
-            var p = m.Obj("ai_path")!;
-            double halfLane = (p.ContainsKey("lane") ? p.Num("lane") : AiLane) / 2;
-            for (int i = 0; i < prof.Count; i++)
+            var lim = new List<(double, double)>();
+            for (int i = 0; i < road.Count; i++)
             {
                 double half = road.WidthAt[i] / 2 - margin;
-                double lo = Math.Max(prof[i] - halfLane, -half), hi = Math.Min(prof[i] + halfLane, half);
-                o.Add((lo, Math.Max(hi, lo + 4.0)));
+                lim.Add(net.Splits.Count > 0 ? net.MainLane(i, -half, half) : (-half, half));
             }
-            return o;
+            if (ClearCorridor(road, obs, lim, prof, lane) is { } clear) return clear;
         }
-        var spans = BlockedSpans(road, info, m);
+        var o = new List<(double Lo, double Hi)>();
         for (int i = 0; i < road.Count; i++)
         {
-            double s = road.Dist[i], half = road.WidthAt[i] / 2 - margin, lo = -half, hi = half;
-            var near = spans.Where(b => b.Item1 - lead <= s && s <= b.Item2 + 10).ToList();
-            if (near.Count > 0)
-            {
-                var cuts = near.Select(b => (A: b.Item3 - margin, B: b.Item4 + margin)).OrderBy(c => c.A).ThenBy(c => c.B).ToList();
-                var gaps = new List<(double A, double B)>();
-                double cur = -half;
-                foreach (var (a, b) in cuts) { if (a > cur) gaps.Add((cur, a)); cur = Math.Max(cur, b); }
-                if (cur < half) gaps.Add((cur, half));
-                if (gaps.Count > 0)
-                {
-                    var best = gaps[0];
-                    foreach (var g in gaps) if (g.B - g.A > best.B - best.A) best = g;
-                    double d = near.Min(b => Math.Min(Math.Abs(s - (b.Item1 - lead)), Math.Abs(s - (b.Item2 + 10))));
-                    double w = Math.Min(1.0, d / (lead * 0.6));
-                    lo += (best.A - lo) * w; hi += (best.B - hi) * w;
-                }
-            }
-            o.Add((lo, Math.Max(hi, lo + 4.0)));
+            double half = road.WidthAt[i] / 2 - margin, lo = -half, hi = half;
+            if (prof != null) { lo = Math.Max(prof[i] - lane / 2, -half); hi = Math.Min(prof[i] + lane / 2, half); }
+            hi = Math.Max(hi, lo + 4.0);
+            o.Add(net.Splits.Count > 0 ? net.MainLane(i, lo, hi) : (lo, hi));
         }
         return o;
     }

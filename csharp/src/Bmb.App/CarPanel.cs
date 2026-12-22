@@ -108,7 +108,16 @@ public sealed class CarPanel : Panel
         foreach (var cb in new[] { _base, _icon }) { cb.FormattingEnabled = true; cb.Format += (_, e) => { if (e.ListItem is string s) e.Value = Skins.Nice(s); }; }
         _base.SelectionChangeCommitted += (_, _) => BaseChanged();
         _icon.SelectionChangeCommitted += (_, _) => Set("icon", _icon.SelectedItem as string);
-        _mini.SelectionChangeCommitted += (_, _) => Set("mini_icon", (string)_mini.SelectedItem! == MiniAuto ? CarIcon.Auto : _mini.SelectedItem as string);
+        _mini.SelectionChangeCommitted += (_, _) =>
+        {
+            var it = _mini.SelectedItem as string;
+            if (it == null || it == MiniOwn) return;
+            string v = it == MiniAuto ? CarIcon.Auto : it;
+            var c = Car();
+            if (c == null || _loading) return;
+            if (c.Truthy("mini_pic")) { Edit(q => { q.Remove("mini_pic"); q["mini_icon"] = v; }); Load2(); }        // a game shape / Auto: the own picture goes (one undo step)
+            else Set("mini_icon", v);
+        };
         _replace.SelectionChangeCommitted += (_, _) => { int i = _replace.SelectedIndex; ReplacePicked(i > 0 && i < _replaceCars.Count ? _replaceCars[i] : null); };
         Look.Tip(_replace, "Pick a game car: in game it gets this car's body, wheels and sound (online too, on your screen). Its handling and stats stay the game car's.");
         _wheels.SelectionChangeCommitted += (_, _) => Set("wheels", _wheels.SelectedItem as string);
@@ -203,6 +212,7 @@ public sealed class CarPanel : Panel
         iRow.Controls.Add(Col("Mini icon (car list)", _mini));
         _miniPic.Margin = new Padding(0, 14, 0, 0);
         iRow.Controls.Add(_miniPic);
+        iRow.Controls.Add(Look.Tip(Theme.Btn("⇩ Own mini icon (.png)", ImportMini), "Your own picture as the car's small icon in the car list. Best: a .png of a side view with a see-through background (one colour shape: the game paints it in its own colour)."));
 
         // 3. the exhaust flames
         var flameC = Card("🔥  EXHAUST FLAMES", "Where the flames come out - drag the orange dots in the preview");
@@ -290,8 +300,11 @@ public sealed class CarPanel : Panel
         statC.Controls.Add(Hint("grey ticks = the class's cars,  blue line = class average,  box = class range,  orange = yours  (click or drag on a bar)"));
         _top.Margin = new Padding(0, 4, 0, 0);
         statC.Controls.Add(_top);
-        _controls.Controls.Add(new Label { Text = "Build + install puts your cars in the game (car select: their class).", AutoSize = true, ForeColor = ColorTranslator.FromHtml("#9aa8b8"), Margin = new Padding(2, 4, 0, 0) });
+        _controls.Controls.Add(new Label { Text = "Build + install puts your cars in the game (car select: their class).", AutoSize = true, ForeColor = ColorTranslator.FromHtml("#9aa8b8"), Margin = new Padding(2, 4, 0, 40) });   // bottom room: the last line is not cut by the status bar
         _viewBox.Controls.Add(_view);
+        // the hint under the preview: a fixed height with room for 4 lines (Russian wraps longer), so the bottom bar does not cut it.
+        // Not sized to its text: the preview redraw sets the text again, and a changing height made the buttons above jump.
+        _hint.Height = 72;
         var cams = new FlowLayoutPanel { Dock = DockStyle.Bottom, AutoSize = true, WrapContents = false, BackColor = Theme.Bg, Padding = new Padding(6, 2, 0, 2) };
         void Cam(string text, string tip, double yaw, double pitch) => cams.Controls.Add(Look.Tip(Theme.Btn(text, () => { OrbitStop(); _yaw = yaw; _pitch = pitch; ZoomReset(); Draw(true); }), tip));
         Cam("⬒ Top", "Look down on the car", 0, -1.5);
@@ -470,11 +483,11 @@ public sealed class CarPanel : Panel
         if (sh.TyreTris == 0) msg += " - NO tyre found: name its tyre material 'tyre', or the outer ring is taken";
         _f.Say(msg, sh.TyreTris == 0 ? Theme.Bad : Theme.Good);
         var car = Share.Copy(Car()!);
-        Task.Run(() => { try { return CarUi.WheelsCheck(car); } catch (Exception e) when (e is not OutOfMemoryException) { return "can't check: " + e.Message; } })
+        Task.Run(() => { try { return CarUi.WheelsCheck(car) is { } bad ? "⚠ " + bad : WheelFaces.Problem(car) is { } p ? "ℹ " + p : null; } catch (Exception e) when (e is not OutOfMemoryException) { return "⚠ can't check: " + e.Message; } })
             .ContinueWith(t =>
             {
                 if (IsDisposed || t.Result == null) return;
-                _wheelNote.Text = "⚠ " + t.Result; _wheelNote.ForeColor = Theme.Bad;
+                _wheelNote.Text = t.Result; _wheelNote.ForeColor = t.Result[0] == 'ℹ' ? Theme.Warn : Theme.Bad;
             }, TaskScheduler.FromCurrentSynchronizationContext());
     }
 
@@ -773,7 +786,7 @@ public sealed class CarPanel : Panel
 
     public void WheelHoverHide() { _popJob++; _popCar = null; _pop?.Away(); }
 
-    const string MiniAuto = "Auto (side view of this car)";
+    const string MiniAuto = "Auto (side view of this car)", MiniOwn = "Own picture";
 
     List<object?> Cars() { if (_f.D.World.Arr("cars") == null) _f.D.World["cars"] = new List<object?>(); return _f.D.World.Arr("cars")!; }
     public JObj? Car() { var c = Cars(); return Sel >= 0 && Sel < c.Count ? c[Sel] as JObj : null; }
@@ -866,6 +879,7 @@ public sealed class CarPanel : Panel
         foreach (var file in OwnSound.Kinds.Select(k => c.Obj("sounds")?.Str(k.Key)).Where(x => !string.IsNullOrEmpty(x)).Distinct(StringComparer.OrdinalIgnoreCase))
             if (!Used("sound_own", file!) && !Used("sound_own_file", file!) && !UsedKind(file!)) Bin(OwnSound.FilePath(file!));
         if (c.Truthy("logo") && !Used("logo", c.Str("logo")!)) Bin(CarLogo.FilePath(c.Str("logo")!));
+        if (c.Truthy("mini_pic") && !Used("mini_pic", c.Str("mini_pic")!)) Bin(CarIcon.FilePath(c.Str("mini_pic")!));
         _f.D.Touched(); _f.Changed();
         Refresh2();
         if (gone.Count > 0) _f.Say($"{c.Str("name")} deleted, and its files went to the Recycle Bin: {string.Join(", ", gone)}", Theme.Good);
@@ -991,7 +1005,10 @@ public sealed class CarPanel : Panel
         {
             if (_mini.Items.Count == 0) { _mini.Items.Add(MiniAuto); foreach (var s in CarUi.MiniShapes()) _mini.Items.Add(s); }
             string pick = CarUi.Mini(c);
-            _mini.SelectedItem = pick == CarIcon.Auto ? MiniAuto : pick;
+            bool own = pick == CarIcon.Own;
+            if (own && !_mini.Items.Contains(MiniOwn)) _mini.Items.Insert(0, MiniOwn);
+            if (!own) _mini.Items.Remove(MiniOwn);
+            _mini.SelectedItem = own ? MiniOwn : pick == CarIcon.Auto ? MiniAuto : pick;
             var old = _miniPic.Image;
             _miniPic.Image = CarUi.MiniPicture(c, 150, Theme.Bg);
             old?.Dispose();
@@ -1150,6 +1167,23 @@ public sealed class CarPanel : Panel
         if (!string.Equals(Path.GetFullPath(path), Path.GetFullPath(dst), StringComparison.OrdinalIgnoreCase)) File.Copy(path, dst, true);
         Set("logo", name);
         _f.Say($"Logo {name} is on {c.Str("name")}. You see it in the garage after Build + install.", Theme.Good);
+    }
+
+    /// a picture into maps\cars\icons\, then it is this car's mini icon in the car list (after Build + install)
+    void ImportMini()
+    {
+        var c = Car();
+        if (c == null) return;
+        string? path = _f.PickFile("Mini icon picture", "Pictures|*.png;*.jpg;*.jpeg;*.bmp");
+        if (path == null) return;
+        try { CarIcon.PicMask(path); }
+        catch (Exception e) when (e is ArgumentException or IOException or OutOfMemoryException) { _f.Say("This picture can't be used: " + e.Message, Theme.Bad); return; }
+        string folder = Path.Combine(Paths.Tracks, "cars", CarIcon.Folder);
+        Directory.CreateDirectory(folder);
+        string name = Path.GetFileName(path), dst = Path.Combine(folder, name);
+        if (!string.Equals(Path.GetFullPath(path), Path.GetFullPath(dst), StringComparison.OrdinalIgnoreCase)) File.Copy(path, dst, true);
+        Edit(q => q["mini_pic"] = name); Load2();
+        _f.Say($"Mini icon {name} is on {c.Str("name")}. You see it in the car list after Build + install. Pick a shape in the list to go back.", Theme.Good);
     }
 
     void ShowLogo(JObj c)

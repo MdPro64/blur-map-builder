@@ -196,7 +196,6 @@ public sealed partial class MainForm
         var lap = Theme.Check("⟳ Lap track (the end joins the start)", m.Truthy("laps"), ToggleLaps); lap.ForeColor = ColorTranslator.FromHtml("#7fd0ff"); _props.Controls.Add(lap);
         if (m.Truthy("laps")) R("Laps", m.Int("laps").ToString(), () => SetLaps(-1), () => SetLaps(1));
         _props.Controls.Add(Theme.Check("Auto bridges where the road crosses", !m.ContainsKey("auto_bridges") || m.Truthy("auto_bridges"), v => Edit(() => m["auto_bridges"] = v)));
-        _props.Controls.Add(Theme.Check("Obstacles (containers, barrels)", m.Truthy("obstacles"), v => Edit(() => m["obstacles"] = v)));
         _props.Controls.Add(Look.Tip(Theme.Check("Road side walls (solid road edges)", Bmb.Core.Layout.RoadWalls(m), v => Edit(() => m["road_walls"] = v)),
             "On: the road has solid walls on both sides. Off: cars can drive off the road (e.g. onto a map made of your own .glb models). Draw your own walls with the Wall tool (W)"));
         L("Power-ups: " + (m["pickups"] is List<object?> l ? $"{l.Count} items" : "automatic"));
@@ -204,16 +203,6 @@ public sealed partial class MainForm
         R("Power-ups per row", Bmb.Core.Layout.RowSize(m).ToString(), () => MapNum("pickup_per_row", -1, 1, 9, 5), () => MapNum("pickup_per_row", 1, 1, 9, 5));
         Bs(Theme.Btn("⚡ Auto rows", () => { Map2.SelPick = -1; Edit(() => m["pickups"] = null); Say("Automatic power-up rows"); }), Theme.Btn("⌫ Clear all", () => { Map2.SelPick = -1; Edit(() => m["pickups"] = new List<object?>()); Say("All power-ups removed (add rows with R, single ones with P)"); }));
         Bs(Theme.Btn("⇄ Reverse (V)", Map2.Reverse), Theme.Btn("⇅ Mirror (X)", Map2.Mirror));
-        H("AUTO SCENERY (made at every build)");
-        foreach (var (key, text) in Bmb.Core.Layout.Scenery)
-        {
-            string k = key, t = text;
-            _props.Controls.Add(Theme.Check(text, Bmb.Core.Layout.SceneryOn(m, key), v =>
-            {
-                Edit(() => { if (m.Obj("scenery") == null) m["scenery"] = new JObj(); m.Obj("scenery")![k] = v; });
-                Say($"{t} {(v ? "ON" : "OFF")} - Build + install to see it in game");
-            }));
-        }
         H("MINIMAP");
         var mm = m.Obj("minimap") ?? new JObj();
         bool auto = !mm.ContainsKey("auto") || mm.Truthy("auto");

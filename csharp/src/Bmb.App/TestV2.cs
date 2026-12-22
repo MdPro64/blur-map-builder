@@ -45,7 +45,8 @@ public sealed class V2MapChip : Control
 
 public sealed partial class MainForm
 {
-    public bool TestV2;
+    public bool TestV2;          // the windows are on (both layouts)
+    public bool Modern;          // the icon rail layout (off = Classic, tabs on top)
     bool _v2Built;
     DockManager? _dock;
     DockHost? _hostL, _hostR;
@@ -170,33 +171,45 @@ public sealed partial class MainForm
         Lang.Watch(_v2Rail); Lang.Watch(_v2Bar); Lang.Watch(_v2ActBox); Lang.Watch(_settingsPage);
     }
 
-    /// ⚙ > Test v2 layout
-    public void SetTestV2(bool on, bool show = true)
+    /// the Modern layout (kept under its old name for the robot test)
+    public void SetTestV2(bool on = true, bool show = true) => SetLayout(true, show);
+
+    /// ⚙ / Layout > Classic (tabs on top) or Modern (icon rail). Both get the same windows: TestV2 = "the windows are on"
+    public void SetLayout(bool modern, bool show = true)
     {
-        if (!on) { SetSimple(false, show); return; }
-        SetTestV1(true, false);
+        LayoutBase(false);
+        TestV1 = true; _bars = _v1Bars!;
         if (!_v2Built) V2Build();
-        TestV2 = true;
+        TestV2 = true; Modern = modern;
         V2Attach();
-        if (show && !_test) try { File.WriteAllText(LayoutModeFile, "testv2"); } catch (IOException) { }
+        if (show && !_test) try { File.WriteAllText(LayoutModeFile, modern ? "testv2" : "testv1"); } catch (IOException) { }
         V1Refresh();
-        if (show) { ShowTab(Mode); Say("Test v2 layout: icons at the left, windows you can drag. ▤ (bottom left) brings back a closed window. ⚙ > Advanced layout to go back", Theme.Good); }
+        if (show)
+        {
+            ShowTab(Mode);
+            Say(modern ? "Modern layout: tabs are the icons at the left. ▤ (bottom left) brings back a closed window"
+                       : "Classic layout: tabs on top. ⚙ > Windows brings back a closed window", Theme.Good);
+        }
     }
 
     void V2Attach()
     {
-        _topPanel.Visible = false; _rail.Visible = false; _langBar.Visible = true;
-        _v2Rail!.Visible = true; _v2Bar!.Visible = true; _bottom.Height = 38;
-        // Save / Play / Build + install (and the update button) leave the top bar and become the Actions window
-        foreach (var b in new Button[] { _save, _play, _build, _update }) { b.MinimumSize = b.MaximumSize = Size.Empty; _topRight.Controls.Remove(b); b.AutoSize = false; b.Dock = DockStyle.Fill; b.Margin = new Padding(3); }
-        V2ActToTable();
+        _langBar.Visible = true;
+        _topPanel.Visible = !Modern;
+        _v2Rail!.Visible = Modern; _v2Bar!.Visible = Modern; _bottom.Height = Modern ? 38 : 30;
+        // Modern: Save / Play / Build + install (and the update button) leave the top bar for the bottom bar. Classic: they stay on top
+        if (Modern)
+        {
+            foreach (var b in new Button[] { _save, _play, _build, _update }) { b.MinimumSize = b.MaximumSize = Size.Empty; _topRight.Controls.Remove(b); b.AutoSize = false; b.Dock = DockStyle.Fill; b.Margin = new Padding(3); }
+            V2ActToTable();
+        }
         // the three scrolling things get the themed bar; the map list's icon row goes into the Maps box
         _shProps!.Take(_props); _shChecks!.Take(_checks); _shTree!.Take(_tree);
         _v2Head = _leftP.Controls.OfType<Label>().FirstOrDefault();
         _v2TreeTools = _leftP.Controls.OfType<FlowLayoutPanel>().FirstOrDefault();
         if (_v2TreeTools != null) { _v2MapsBox!.Controls.Add(_v2TreeTools); _v2TreeTools.Dock = DockStyle.Top; _shTree.BringToFront(); }
         // windows: the first time the saved arrangement (or Classic); later the way they were left
-        if (!_v2StateLoaded) { _v2StateLoaded = true; if (!V2LoadAuto()) V2Preset("Classic"); }
+        if (!_v2StateLoaded) { _v2StateLoaded = true; if (!V2LoadAuto()) V2Preset("Standard"); }
         else
         {
             foreach (var p in _dock!.Panels)
@@ -238,7 +251,7 @@ public sealed partial class MainForm
     /// leaving test v2: every control goes back where the other layouts expect it
     void V2Detach()
     {
-        TestV2 = false;
+        TestV2 = false; bool modern = Modern; Modern = false;
         foreach (var p in _dock!.Panels)
         {
             p.Group?.Detach();
@@ -251,9 +264,12 @@ public sealed partial class MainForm
         _v2Rail!.Visible = false; _v2Bar!.Visible = false; _bottom.Height = 30;
         if (_settingsPage != null) _settingsPage.Visible = false;
         if (Mode == "settings") Mode = "2d";
-        // Save / Play / Build + install / update go back to the top bar, in their old order
-        _v2ActTable!.Controls.Clear(); _v2ActStrip!.Controls.Clear(); _v2ActStrip.Visible = false; _v2ActInStrip = false;
-        foreach (var b in new Button[] { _save, _play, _build, _update }) { b.MinimumSize = b.MaximumSize = Size.Empty; b.Dock = DockStyle.None; b.AutoSize = true; b.Margin = new Padding(2); _topRight.Controls.Add(b); }
+        // Save / Play / Build + install / update go back to the top bar, in their old order (Modern took them away)
+        if (modern)
+        {
+            _v2ActTable!.Controls.Clear(); _v2ActStrip!.Controls.Clear(); _v2ActStrip.Visible = false; _v2ActInStrip = false;
+            foreach (var b in new Button[] { _save, _play, _build, _update }) { b.MinimumSize = b.MaximumSize = Size.Empty; b.Dock = DockStyle.None; b.AutoSize = true; b.Margin = new Padding(2); _topRight.Controls.Add(b); }
+        }
         _hostL!.Visible = _hostR!.Visible = false; _sashL!.Visible = _sashR!.Visible = false;
         _rightP.Controls.Add(_props); _props.Dock = DockStyle.Fill; _props.Visible = true; _props.BringToFront();
         _lowP.Controls.Add(_checks); _checks.Dock = DockStyle.Fill; _checks.Visible = true; _checks.BringToFront();
@@ -282,7 +298,7 @@ public sealed partial class MainForm
         }
         _build.Visible = Mode != "skins";
         V3DockLayout();
-        V2ActPlace(dockable);
+        if (Modern) V2ActPlace(dockable); else _v2ActStrip!.Visible = false;
         if (_dpActions != null) { int fb = _update.Visible ? 134 : 92; if (_dpActions.FixedBody != fb) { _dpActions.FixedBody = fb; foreach (var c in _hostL!.Columns.Concat(_hostR!.Columns)) c.DoLayout(); } }
     }
 
@@ -299,7 +315,7 @@ public sealed partial class MainForm
     public void V2ChipRefresh()
     {
         if (_dpMaps == null || !TestV2) return;
-        try { _dpMaps.Sub = D.Map.Str("name") ?? ""; _dock?.RefreshTitles(); } catch (Exception) { }
+        try { _dpMaps.Sub = D.Map.Str("name") ?? ""; if (_dp3Maps != null) _dp3Maps.Sub = _dpMaps.Sub; _dock?.RefreshTitles(); _dock3?.RefreshTitles(); } catch (Exception) { }
     }
 
     void V2Pick(int l, int m)
@@ -411,24 +427,48 @@ public sealed partial class MainForm
     void V2UserClosed(DockPanel p)
     {
         if (!TestV2 || _v2WinBtn == null) return;
+        Control at = Modern ? _v2WinBtn : _gear!;
         V2FlyToWindows();
         if (_v2Toasted) return;
         if (_dock!.Panels.Count(x => x.Open) > 1) return;
         _v2Toasted = true;
-        V2Toast.ShowNear(_v2WinBtn, "Closed some windows?", "Bring them back from this button");
+        V2Toast.ShowNear(at, "Closed some windows?", Modern ? "Bring them back from this button" : "Bring them back from ⚙ > Windows");
     }
 
     /// a spark flies from the ✕ just clicked to the Windows button (not when the window was closed in the menu itself)
     bool _fromMenu;
+    /// Modern: to the ▤ Windows button of the rail. Classic: to ⚙ (its menu has Windows), which then blinks orange
     void V2FlyToWindows()
     {
-        var b = _v2WinBtn!;
-        if (_fromMenu || _test || !b.Visible) { b.Pulse(); return; }
-        FlyDot.Fly(this, Cursor.Position, b.PointToScreen(new Point(b.Width / 2, b.Height / 2)), b.Pulse);
+        Control b = Modern ? _v2WinBtn! : _gear!;
+        Action arrived = Modern ? _v2WinBtn!.Pulse : GearPulse;
+        if (_fromMenu || _test || !b.Visible) { arrived(); return; }
+        FlyDot.Fly(this, Cursor.Position, b.PointToScreen(new Point(b.Width / 2, b.Height / 2)), arrived);
+    }
+
+    /// ⚙ blinks orange a few times (Classic: "your closed window is in here")
+    System.Windows.Forms.Timer? _gearTm; int _gearBlinks; Color _gearBack;
+    public int GearBlinked;                      // for the robot test
+    void GearPulse()
+    {
+        if (_gear == null) return;
+        GearBlinked++;
+        if (_gearTm == null)
+        {
+            _gearBack = _gear.BackColor;
+            _gearTm = new System.Windows.Forms.Timer { Interval = 220 };
+            _gearTm.Tick += (_, _) =>
+            {
+                _gearBlinks--;
+                _gear.BackColor = _gearBlinks > 0 && _gearBlinks % 2 == 1 ? Theme.Orange : _gearBack;
+                if (_gearBlinks <= 0) { _gearTm.Stop(); _gear.BackColor = _gearBack; }
+            };
+        }
+        _gearBlinks = 7; _gear.BackColor = Theme.Orange; _gearTm.Start();
     }
 
     // ---- ready-made arrangements
-    static readonly string[] V2Presets = { "Classic", "Two sides", "Side by side", "Map only" };
+    static readonly string[] V2Presets = { "Standard", "Two sides", "Side by side", "Map only" };
 
     void V2Preset(string name)
     {
@@ -438,7 +478,7 @@ public sealed partial class MainForm
             _dock!.Close(_dpActions!, quiet: true, force: true); _dock.CloseAll();
             switch (name)
             {
-                case "Classic": _dock.Show(_dpMaps!); _dock.Show(_dpProps!); _dock.Show(_dpChecks!); break;
+                case "Standard": _dock.Show(_dpMaps!); _dock.Show(_dpProps!); _dock.Show(_dpChecks!); break;
                 case "Two sides": _dock.Show(_dpMaps!); _dock.Show(_dpProps!); _dock.Show(_dpChecks!, _hostR); break;
                 case "Side by side":
                     _dock.Show(_dpMaps!); _dock.Show(_dpProps!);
@@ -465,7 +505,7 @@ public sealed partial class MainForm
         }
         else
         {
-            if (_v2Hidden != null) V2ApplyState(_v2Hidden); else V2Preset("Classic");
+            if (_v2Hidden != null) V2ApplyState(_v2Hidden); else V2Preset("Standard");
             Say("Windows are back");
         }
     }
@@ -476,7 +516,7 @@ public sealed partial class MainForm
         V2Toast.HideNow();
         var m = DarkMenu.Make();
         m.ShowCheckMargin = true;
-        V2FillWindows(m);
+        V2FillWindows(m.Items);
         LastMenu = m;
         m.Show(at.PointToScreen(new Point(at.Width + 4, at.Height)), ToolStripDropDownDirection.AboveRight);
     }
@@ -487,30 +527,27 @@ public sealed partial class MainForm
         var m = DarkMenu.Make();
         m.ShowCheckMargin = true;
         m.Items.Add(new ToolStripMenuItem(Lang.T("Layout of the window")) { Enabled = false });
-        DarkMenu.Item(m.Items, "Simple layout  (icons on the side)", () => SetSimple(true)).Checked = Simple;
-        DarkMenu.Item(m.Items, "Advanced layout  (all the options)", () => SetSimple(false)).Checked = !Simple && !TestV1;
-        DarkMenu.Item(m.Items, "Test v1 layout  (new look, 2D map tab first)", () => SetTestV1(true)).Checked = TestV1 && !TestV2;
-        DarkMenu.Item(m.Items, "Test v2 layout  (icon rail + windows you can drag)", () => SetTestV2(true)).Checked = TestV2;
+        LayoutItems(m.Items);
         m.Items.Add(new ToolStripSeparator());
         m.Items.Add(new ToolStripMenuItem(Lang.T("Windows")) { Enabled = false });
-        V2FillWindows(m);
+        V2FillWindows(m.Items);
         DarkMenu.Item(m.Items, "Settings", () => SetMode("settings"));
         LastMenu = m;
         m.Show(at.PointToScreen(new Point(at.Width, 0)), ToolStripDropDownDirection.AboveLeft);
     }
 
-    void V2FillWindows(ContextMenuStrip m)
+    void V2FillWindows(ToolStripItemCollection items)
     {
         var mgr = Mode == "3d" && V3.Docked ? _dock3! : _dock!;        // the 3D tab has windows of its own
         foreach (var p in mgr.Panels.Where(q => q.Key != "actions"))      // Actions is hidden for now (Save / Play / Build are in the bottom bar)
         {
             var dp = p;
-            var mi = DarkMenu.Item(m.Items, p.Key == "checks" ? "Checks" : p.Title, () => { _fromMenu = true; try { if (dp.Open) mgr.Close(dp); else mgr.Show(dp); } finally { _fromMenu = false; } }, false, !p.NoClose);
+            var mi = DarkMenu.Item(items, p.Key == "checks" ? "Checks" : p.Title, () => { _fromMenu = true; try { if (dp.Open) mgr.Close(dp); else mgr.Show(dp); } finally { _fromMenu = false; } }, false, !p.NoClose);
             mi.Checked = p.Open;
         }
-        m.Items.Add(new ToolStripSeparator());
-        if (mgr != _dock) { DarkMenu.Item(m.Items, "Hide or show all windows   (F4)", V2ToggleFocus); DarkMenu.Item(m.Items, "Reset windows", V2ResetWindows); return; }   // the saved layouts are the map tabs'
-        var lay = DarkMenu.Sub(m.Items, "Window layouts");
+        items.Add(new ToolStripSeparator());
+        if (mgr != _dock) { DarkMenu.Item(items, "Hide or show all windows   (F4)", V2ToggleFocus); DarkMenu.Item(items, "Reset windows", V2ResetWindows); return; }   // the saved layouts are the map tabs'
+        var lay = DarkMenu.Sub(items, "Window layouts");
         foreach (var n in V2Presets) { string nn = n; DarkMenu.Item(lay.DropDownItems, nn, () => V2Preset(nn)); }
         var saved = DockFileLoad().Obj("layouts");
         if (saved is { Count: > 0 })
@@ -537,8 +574,8 @@ public sealed partial class MainForm
                 del.DropDownItems.Add(it);
             }
         }
-        DarkMenu.Item(m.Items, "Hide or show all windows   (F4)", V2ToggleFocus);
-        DarkMenu.Item(m.Items, "Reset windows", V2ResetWindows);
+        DarkMenu.Item(items, "Hide or show all windows   (F4)", V2ToggleFocus);
+        DarkMenu.Item(items, "Reset windows", V2ResetWindows);
     }
 
     void V2SaveNamed()
@@ -552,7 +589,7 @@ public sealed partial class MainForm
 
     public void V2ResetWindows()
     {
-        V2Preset("Classic");
+        V2Preset("Standard");
         V3DockReset();
         Say("Windows are back where they started");
     }

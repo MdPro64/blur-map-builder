@@ -515,6 +515,176 @@ switch (cmd)
         Json.Save(w, args[3]);
         break;
     }
+    case "aicheck":         // aicheck GAME WORLD.json: random obstacles on every map, does the AI path stay clear of them?
+    {
+        Paths.Init(args[1]);
+        var w = (JObj)Json.Load(args[2])!;
+        string[] ids = { "movable:60E6B507", "movable:E03C95F7", "breakable:5DA4430E", "breakable:42D32111", "breakable:A099EA98" };
+        foreach (var loc in w.Objs("locations"))
+            foreach (var m0 in loc.Objs("maps"))
+                for (int pass = 0; pass < 4; pass++)
+                {
+                    var m = (JObj)Json.Parse(Json.Dumps(m0, -1))!;
+                    var road = Road.ForMap(m); var (si, fi) = GenAid.RaceLines(road, m);
+                    var info = new AidInfo { StartIndex = si, FinishIndex = fi, Closed = road.Closed };
+                    var rnd = new Random(7);
+                    if (pass > 0)
+                    {
+                        var objs = m.Arr("objects") ?? new List<object?>(); m["objects"] = objs;
+                        for (int k = 0; k < (pass == 1 ? 20 : 60); k++)
+                        {
+                            double s = 60 + rnd.NextDouble() * (road.Length - 120); var (x, z, a) = road.At(s, (rnd.NextDouble() - .5) * road.WAt(s));
+                            objs.Add(new JObj { ["id"] = ids[k % ids.Length], ["x"] = x, ["z"] = z, ["h"] = road.HAt(s), ["turn"] = rnd.NextDouble() * 6.28 });
+                        }
+                        if (pass == 3) m["ai_path"] = new JObj { ["mode"] = "drawn", ["lane"] = 12.0, ["points"] = Layout.RacingLine(road, 12.0) };
+                    }
+                    var watch = System.Diagnostics.Stopwatch.StartNew();
+                    var ob = Layout.Obstacles(road, info, m); var c = Layout.AiCorridor(road, info, m, ob); watch.Stop();
+                    double min = c.Min(q => q.Hi - q.Lo), step = 0, seam = Math.Abs(c[0].Lo + c[0].Hi - c[^1].Lo - c[^1].Hi) / 2; int hit = 0, soft = 0, at = 0;
+                    var hits = new HashSet<string>();
+                    for (int i = 0; i < road.Count; i++)
+                    {
+                        double mid = (c[i].Lo + c[i].Hi) / 2;
+                        if (i > 0) { double d = Math.Abs(mid - (c[i - 1].Lo + c[i - 1].Hi) / 2) / Math.Max(road.Dist[i] - road.Dist[i - 1], .1); if (d > step) { step = d; at = i; } }
+                        foreach (var o in ob)
+                        {
+                            for (int q = 0; q <= 8; q++)
+                            {
+                                var (x, z, _) = road.At(road.Dist[i], c[i].Lo + (c[i].Hi - c[i].Lo) * q / 8);
+                                bool inn = true; int sg = 0;
+                                for (int k = 0; k < o.Poly.Count; k++) { var a = o.Poly[k]; var b = o.Poly[(k + 1) % o.Poly.Count]; double cr = (b.X - a.X) * (z - a.Z) - (b.Z - a.Z) * (x - a.X); int g = Math.Sign(cr); if (g != 0) { if (sg == 0) sg = g; else if (sg != g) inn = false; } }
+                                if (inn && Math.Abs(o.Y0 - Fe.GroundY - road.Height[i]) < 2) { if (o.Hard) hit++; else soft++; hits.Add(o.Key); }
+                            }
+                        }
+                    }
+                    Console.WriteLine($"{m.Str("name"),-22} pass {pass} {(road.Closed ? "lap " : "line")} {road.Length,6:0} m w {road.Width:0}: {ob.Count(o => o.Hard)} hard {ob.Count(o => !o.Hard)} soft; corridor in hard {hit}, in soft {soft} ({hits.Count} things); narrowest {min:0.0}, steepest {step:0.00} at {at}, seam {seam:0.00}; {watch.ElapsedMilliseconds} ms");
+                }
+        break;
+    }
+    case "roomtest":        // roomtest GAME OUTDIR: actor lists longer than Mount Haruna's: written, read back and compared
+    {
+        Paths.Init(args[1]);
+        MapSpec Spec(int nt, int nl) => new()
+        {
+            StartLine = new[] { 0.0, 200, 0 }, FinishLine = new[] { 0.0, 200, 500 }, Width = 60, TileDefUid = Fe.TileDefUid, ListUids = new() { 0xFFFFFFA0, 0xFFFFFFA1, 0xFFFFFFA2, 0xFFFFFFA3, 0xFFFFFFA4, 0xFFFFFFA5, 0xFFFFFFA6 },
+            Tiles = Enumerable.Range(0, nt).Select(i => new TileSpot { X = i, Y = 200, Z = 1, Uid = Fe.BlockDefUid, Scale = new[] { 1.0, 1.0, 1.0 } }).ToList(),
+            Lamps = Enumerable.Range(0, nl).Select(i => new LampSpot { X = i, Y = 200, Z = 2, Uid = Fe.Rs("lamp") }).ToList(),
+        };
+        foreach (var (nt, nl) in new[] { (144, 356), (145, 357), (288, 712) })
+        {
+            var (d, _) = GenActorPack.BuildLocation(new() { Spec(nt, nl) });
+            File.WriteAllBytes(Path.Combine(args[2], $"actorpack_{nt}.xt"), d);
+            var k = new Kslf(d); var all = new HashSet<long>(); int dup = 0;
+            for (int i = 0; i < k.Objects.Count; i++)
+            {
+                if (!k.Objects[i].Blocks.Any(b => b.Name is "DynamicObjActor" or "PhysicalObjectActor")) continue;
+                var top = KslfBuild.ReadTree(k, i);
+                var acts = ((List<object?>)top["LevelActors"]!).Cast<Dictionary<string, object?>>().ToList();
+                foreach (var g in acts.GroupBy(a => (string)a["_type"]!))
+                {
+                    var xs = g.Select(a => Convert.ToDouble(((Dictionary<string, object?>)((Dictionary<string, object?>)a["WorldMatrix"]!)["aw"]!)["vx"])).ToList();
+                    foreach (var a in g) if (!all.Add(Convert.ToInt64(a["SerialisableUid"]))) dup++;
+                    Console.WriteLine($"  {nt}/{nl}: object {i} {g.Key} x{g.Count()}, x from {xs.Min():0} to {xs.Max():0}, {xs.Distinct().Count()} places");
+                }
+                if (nt == 144) File.WriteAllText(Path.Combine(args[2], $"actor_{i}.json"), Json.Dumps(ToJson(acts[0]), 1));
+            }
+            Console.WriteLine($"{nt}/{nl}: {d.Length:N0} bytes, {dup} double ids");
+        }
+        object? ToJson(object? v) => v switch { Dictionary<string, object?> q => ToObj(q), List<object?> l => l.Select(ToJson).ToList(), _ => v };
+        JObj ToObj(Dictionary<string, object?> q) { var j = new JObj(); foreach (var (a, b) in q) j[a] = ToJson(b); return j; }
+        break;
+    }
+    case "obstauto":        // obstauto GAME IN.json OUT.json SPOTS [room]: automatic obstacles on every map (room = "More room" on + filled up)
+    {
+        Paths.Init(args[1]);
+        var w = (JObj)Json.Load(args[2])!; bool room = args.Contains("room");
+        foreach (var loc in w.Objs("locations"))
+            foreach (var m in loc.Objs("maps"))
+            {
+                var road = Road.ForMap(m); var (si, fi) = GenAid.RaceLines(road, m);
+                var info = new AidInfo { StartIndex = si, FinishIndex = fi, Closed = road.Closed };
+                if (room) m["more_room"] = true;
+                foreach (string shape in new[] { "one", "group", "slalom", "gate", "mix" })
+                {
+                    var opt = new ObstacleOpt { Spots = int.Parse(args[4]), Shape = shape, Kinds = Layout.ObstacleKinds.Select(k => k.Key).ToList(), Seed = 3 };
+                    var sp = Layout.AutoObstacles(road, info, m, opt);
+                    Console.WriteLine($"{m.Str("name")} {shape}: {sp.Count} things ({sp.Count(s => s.Solid)} solid)");
+                    if (shape != "mix") continue;
+                    var objs = m.Arr("objects") ?? new List<object?>(); m["objects"] = objs; var ed = m.Obj("edits") ?? new JObj(); m["edits"] = ed;
+                    foreach (var s in sp) { objs.Add(new JObj { ["id"] = s.Id, ["x"] = s.X, ["z"] = s.Z, ["h"] = s.H, ["turn"] = s.Turn, ["obs"] = "auto" }); if (s.Solid) ed["obj:" + (objs.Count - 1)] = new JObj { ["solid"] = true }; }
+                    if (room) for (int i = 0; i < 160; i++) { var (x, z, a) = road.At(i * road.Length / 160, road.WAt(0) / 2 + 25); objs.Add(new JObj { ["id"] = "scenery:C382DB5A", ["x"] = x, ["z"] = z, ["h"] = 0.0, ["turn"] = a }); }
+                    var ob = Layout.Obstacles(road, info, m); var c = Layout.AiCorridor(road, info, m, ob);
+                    var (ts, _) = Layout.TileSpotsK(road, info, m); var (ls, _) = Layout.LampSpotsK(road, info, m);
+                    Console.WriteLine($"   the AI sees {ob.Count(o => o.Hard)} hard, {ob.Count(o => !o.Hard)} soft; narrowest way {c.Min(q => q.Hi - q.Lo):0.0} m; lists: {ts.Count} big, {ls.Count} breakable, {Layout.TileFree} free");
+                }
+            }
+        Json.Save(w, args[3]);
+        break;
+    }
+    case "roomcost":        // roomcost GAME WORLD.json: what "More room" changes on each map (look only)
+    {
+        Paths.Init(args[1]);
+        var w = (JObj)Json.Load(args[2])!;
+        foreach (var loc in w.Objs("locations"))
+            foreach (var m in loc.Objs("maps"))
+                foreach (bool on in new[] { false, true })
+                {
+                    if (on) { m["more_room"] = true; m["more_ground"] = true; } else { m.Remove("more_room"); m.Remove("more_ground"); }
+                    ModelImport.Prepare(w); JoinModels.Prepare(w, s => { if (on) Console.WriteLine("   " + s); });
+                    var road = Road.ForMap(m); var net = Network.Get(m, road); var (si, fi) = GenAid.RaceLines(road, m);
+                    var info = new AidInfo { StartIndex = si, FinishIndex = fi, Closed = road.Closed };
+                    var (ts, tk) = Layout.TileSpotsK(road, info, m); var (ls, _) = Layout.LampSpotsK(road, info, m);
+                    var t = Terrain.Make(m, net, Terrain.Budget(m, road, net));
+                    Console.WriteLine($"{m.Str("name"),-18} {(on ? "MORE" : "safe")}: {ts.Count} big objects ({tk.Count(k => k.StartsWith("obj:"))} yours), {ls.Count} breakable; hills {t.Hills} models at {t.HillStep:0} m, {t.Chunks.Sum(c => (long)c.Strip.Count):N0} triangles, {t.Decks.Sum(d => (long)d.Item1.Faces.Count):N0} collision triangles");
+                }
+        break;
+    }
+    case "obstclear":       // obstclear GAME WORLD.json: what stays on the road after the Obstacles window's Delete all (look only)
+    {
+        Paths.Init(args[1]);
+        foreach (var loc in ((JObj)Json.Load(args[2])!).Objs("locations"))
+            foreach (var m in loc.Objs("maps"))
+            {
+                List<Obstacle> Now() { var road = Road.ForMap(m); var (si, fi) = GenAid.RaceLines(road, m); return Layout.Obstacles(road, new AidInfo { StartIndex = si, FinishIndex = fi, Closed = road.Closed }, m); }
+                string Say(List<Obstacle> l) => l.Count + " (" + string.Join(", ", l.GroupBy(o => o.Key.Split(':')[0]).Select(g => $"{g.Key} {g.Count()}")) + ")";
+                var a = Now(); var gone = a.Where(o => o.Key.StartsWith("obj:")).Select(o => int.Parse(o.Key[4..])).ToHashSet();
+                var keep = m.Objs("objects").Where((o, i) => !gone.Contains(i) && o.Str("obs") == null).Select(o => (object?)o).ToList();
+                m["objects"] = keep; m["obstacles"] = false; m.Remove("edits");
+                Console.WriteLine($"{m.Str("name")}: {Say(a)} -> {Say(Now())}, {keep.Count} other objects kept");
+            }
+        break;
+    }
+    case "joincheck":       // joincheck GAME WORLD.json: are the joined models' points exactly where each object's own were?
+    {
+        Paths.Init(args[1]);
+        var w = (JObj)Json.Load(args[2])!; var pcs = new Dictionary<string, List<Piece3>>();
+        foreach (var loc in w.Objs("locations"))
+            foreach (var m in loc.Objs("maps"))
+            {
+                m["more_room"] = true; ModelImport.Baked = new();
+                var road = Road.ForMap(m); var (si, fi) = GenAid.RaceLines(road, m);
+                var (ts, tk) = Layout.TileSpotsK(road, new AidInfo { StartIndex = si, FinishIndex = fi, Closed = road.Closed }, m);
+                var (gone, js) = JoinModels.Plan(m, true); var have = new HashSet<(long, long, long)>(); long miss = 0, all = 0;
+                foreach (var j in js) foreach (var v in j.Verts) for (int q = 0; q < 8; q++) have.Add(((long)Math.Floor((v[0] + j.X) * 50 + (q & 1) - .5), (long)Math.Floor((v[1] + Fe.GroundY) * 50 + (q >> 1 & 1) - .5), (long)Math.Floor((v[2] + j.Z) * 50 + (q >> 2) - .5)));
+                var objs = m.Objs("objects").ToList(); var done = new HashSet<int>();
+                for (int i = 0; i < ts.Count; i++)
+                {
+                    if (!tk[i].StartsWith("obj:")) continue;
+                    int n = int.Parse(tk[i][4..]);
+                    if (!gone.Contains(n) || !done.Add(n)) continue;
+                    string file = Layout.Catalog()[objs[n].Str("id")!].Str("model")!;
+                    if (!pcs.TryGetValue(file, out var ps)) pcs[file] = ps = ModelImport.Pieces(ModelImport.GameSpace(ModelImport.ReadGlb(Path.Combine(ModelImport.Folder, file))).Parts);
+                    var t = ts[i]; var A = Layout.ActorAxes3(t.Turn, t.Rx, t.Pitch + t.Rz);
+                    foreach (var p in ps) foreach (var v in p.Verts)
+                    {
+                        double P(int q) => v[0] * t.Scale[0] * A[0][q] + v[1] * t.Scale[1] * A[1][q] + v[2] * t.Scale[2] * A[2][q];
+                        all++; if (!have.Contains(((long)Math.Floor((P(0) + t.X) * 50), (long)Math.Floor((P(1) + t.Y) * 50), (long)Math.Floor((P(2) + t.Z) * 50)))) miss++;
+                    }
+                }
+                Console.WriteLine($"{m.Str("name")}: {done.Count} of {gone.Count} joined objects checked, {all} points, {miss} not in place; biggest joined model {js.Max(j => j.Verts.Count)} points {js.Max(j => j.Strip.Count)} indices");
+            }
+        break;
+    }
     case "wheels":          // wheels GAME: every game car's wheels on every body car an imported body uses
     {
         Paths.Init(args[1]);
@@ -620,6 +790,112 @@ switch (cmd)
         w.Write((uint)jl.Count); w.Write(0x4E4F534Au); w.Write(jl.ToArray());
         w.Write((uint)bin.Count); w.Write(0x004E4942u); w.Write(bin.ToArray());
         Console.WriteLine($"wrote {args[2]}: {I1.Count / 3} tyre + {I2.Count / 3} rim triangles");
+        break;
+    }
+    case "facerooms":       // facerooms GAME: every game car's wheel face file: materials, pictures, points / index room, box, detail levels (look only)
+    {
+        Paths.Init(args[1]);
+        using var root = new Pak(Paths.RootOriginal);
+        foreach (var c in CarsData.Cars().Where(c => c.Pick))
+        {
+            string f; byte[] fd; try { f = CarBuild.FaceFile(c.Name); fd = CarModel.ModelBytes(root, f); } catch (Exception e) { Console.WriteLine($"{c.Name}: {e.Message}"); continue; }
+            var M = CpModel.Read(fd); var (rows, _) = CarGlb.RoomsOf(M);
+            Console.WriteLine($"{c.Name}: {f}  pictures {string.Join(", ", M.TexList.Select(t => $"{t.Name} {t.W}x{t.H} m{t.Mips} {t.Dxt:X}"))}");
+            foreach (var r in rows)
+            {
+                string def = r.S >= 0 ? string.Join(" ", M.VStreams[r.S].Def.Select(q => $"{q.Type}/{q.Channel}/{q.Sub}")) : "-";
+                Console.WriteLine($"   {r.El,-22} {M.FxFiles[r.M.Material],-24} ft {r.M.FaceType} v {string.Join("/", r.M.Data1.Select(q => q.VCount))} f {string.Join("/", r.M.Data1.Select(q => q.FaceCount))} s{r.S} [{def}]");
+            }
+            foreach (var e in M.AllElements) Console.WriteLine($"      el {e.Name} box {string.Join(" ", e.Box.Select(x => x.ToString("0.###")))} at {string.Join(" ", e.M.Skip(9).Select(x => x.ToString("0.###")))}");
+        }
+        break;
+    }
+    case "bodypic":         // bodypic BODY.glb OUT.png: the one picture an imported body gets in the game, and its triangles' average colour (look only)
+    {
+        var b = CarModel.ReadGlbBody(args[1], Console.WriteLine); var im = b.Image!;
+        using var bm = new System.Drawing.Bitmap(im.W, im.H);
+        for (int y = 0; y < im.H; y++) for (int x = 0; x < im.W; x++) { int o = 3 * (y * im.W + x); bm.SetPixel(x, y, System.Drawing.Color.FromArgb(im.Px[o], im.Px[o + 1], im.Px[o + 2])); }
+        bm.Save(args[2]);
+        using (var bw = new BinaryWriter(File.Create(args[2] + ".tri"))) { bw.Write(b.Kind.Length); foreach (var v in b.Tri) bw.Write(v); foreach (var v in b.Uv) bw.Write(v); foreach (var k in b.Kind) bw.Write(k); }
+        for (int t = 0; t < b.Kind.Length; t++)
+        {
+            if (b.Kind[t] != 2) continue;
+            int x = Math.Clamp((int)(b.Uv[6 * t] * im.W), 1, im.W - 2), y = Math.Clamp((int)(b.Uv[6 * t + 1] * im.H), 1, im.H - 2), o = 3 * (y * im.W + x);
+            Console.WriteLine($"badge triangle {t} at {b.Tri[9 * t]:0.00} {b.Tri[9 * t + 1]:0.00} {b.Tri[9 * t + 2]:0.00}: corner colour {im.Px[o]} {im.Px[o + 1]} {im.Px[o + 2]}");
+        }
+        break;
+    }
+    case "wheelface":       // wheelface GAME MAPS WHEEL.glb OUTDIR BASE WHEELCAR [SIZE [FLIP]]: a custom wheel's face file, read back (WHEEL.glb is in MAPS\\cars; look only)
+    {
+        Paths.Init(args[1], args[2], Path.Combine(args[4], "work")); Directory.CreateDirectory(args[4]);
+        var car = CarUi.NewCar(1); car["base"] = args[5]; car["wheels"] = args[6]; car["wheel_glb"] = args[3];
+        var wf0 = new JObj(); if (args.Length > 7) wf0["size"] = double.Parse(args[7], System.Globalization.CultureInfo.InvariantCulture); if (args.Length > 8) wf0["flip"] = args[8] == "1"; car["wheel_fit"] = wf0;
+        var tm = System.Diagnostics.Stopwatch.StartNew(); var p = WheelFaces.For(car, Console.WriteLine);
+        if (p == null) { Console.WriteLine($"no face plan ({tm.ElapsedMilliseconds} ms); check: {CarUi.WheelsCheck(car) ?? "the old way fits"}"); break; }
+        Console.WriteLine($"{tm.ElapsedMilliseconds} ms  scale {p.ScaleF:0.0000} {p.ScaleR:0.0000} depth {p.DepthF:0.0000} {p.DepthR:0.0000}  tyre left in the car model: {p.Rest.Front.TyreTris}");
+        void Dump(byte[] f, string tag)
+        {
+            foreach (var (el, pic, near, far) in WheelFaces.Read(f))
+            {
+                double lo = 9, hi = -9, rad = 0, agree = 0; int n = near.Length / 24;
+                for (int t = 0; t < n; t++)
+                {
+                    float X(int k, int q) => near[24 * t + 8 * k + q];
+                    double ux = X(1, 0) - X(0, 0), uy = X(1, 1) - X(0, 1), uz = X(1, 2) - X(0, 2), vx = X(2, 0) - X(0, 0), vy = X(2, 1) - X(0, 1), vz = X(2, 2) - X(0, 2);
+                    if ((uy * vz - uz * vy) * X(0, 3) + (uz * vx - ux * vz) * X(0, 4) + (ux * vy - uy * vx) * X(0, 5) > 0) agree++;
+                    for (int k = 0; k < 3; k++) { lo = Math.Min(lo, X(k, 0)); hi = Math.Max(hi, X(k, 0)); rad = Math.Max(rad, Math.Sqrt(X(k, 1) * X(k, 1) + X(k, 2) * X(k, 2))); }
+                }
+                Console.WriteLine($"  {tag} {el,-16} picture {pic}: {n} triangles (far {far}), x {lo:0.000}..{hi:0.000} radius {rad:0.000}, winding agrees with the direction {(n > 0 ? 100 * agree / n : 0):0}%");
+            }
+        }
+        using (var root = new Pak(Paths.RootOriginal)) Dump(CarModel.ModelBytes(root, CarBuild.FaceFile("Ford_Bronco_OffRoad")), "game");
+        Dump(p.Face, "ours"); File.WriteAllBytes(Path.Combine(args[4], "face.model"), p.Face);
+        var tri = WheelFaces.Read(p.Face).Where(q => q.Pic).First().Near; var by = new byte[tri.Length * 4]; Buffer.BlockCopy(tri, 0, by, 0, by.Length); File.WriteAllBytes(Path.Combine(args[4], "tris.bin"), by);
+        foreach (var n in new[] { "alloy", "bronco_spin" })
+        {
+            var l = Skins.Levels(p.Face, n).OrderByDescending(q => q.W).First();
+            Console.WriteLine($"  picture {n}: {string.Join(" ", Skins.Levels(p.Face, n).Select(q => q.W + "x" + q.H + " " + q.Fmt))}");
+            byte[] rgb; if (l.Fmt == "DXT1") rgb = Dxt.Dxt1Decode(p.Face.AsSpan(l.At, l.W * l.H / 2), l.W, l.H); else { var q = Previews.Dxt5Decode(p.Face.AsSpan(l.At, l.W * l.H), l.W, l.H); rgb = Enumerable.Range(0, l.W * l.H).SelectMany(i => new[] { q[4 * i], q[4 * i + 1], q[4 * i + 2] }).ToArray(); }
+            File.WriteAllBytes(Path.Combine(args[4], n + ".rgb"), rgb);
+        }
+        break;
+    }
+    case "wheelrec":        // wheelrec GAMEDATA.pak ROOT.pak CAR...: the wheel numbers of cars in a built pack, and the size of the wheel in its wheel file (look only)
+    {
+        using var gd = new Pak(args[1]); using var rt = new Pak(args[2]);
+        var am = gd.Read(gd.Files.First(f => f.Name.EndsWith("xt\\amax.bin", StringComparison.OrdinalIgnoreCase)).Name)!;
+        foreach (var c in args.Skip(3))
+        {
+            string rec = CarBuild.WheelRecord(am, c); Console.WriteLine(rec);
+            var face = rt.Read("\\models\\vehicles\\wheels\\" + rec[(rec.LastIndexOf(' ') + 1)..].ToLowerInvariant() + ".model"); if (face == null) { Console.WriteLine("   NO wheel file"); continue; }
+            foreach (var (el, pic, near, _) in WheelFaces.Read(face)) { double r = 0; for (int i = 0; i < near.Length; i += 8) r = Math.Max(r, Math.Sqrt(near[i + 1] * near[i + 1] + near[i + 2] * near[i + 2])); Console.WriteLine($"   {el} picture {pic} triangles {near.Length / 24} radius {r:0.000}"); }
+        }
+        break;
+    }
+    case "faceside":        // faceside GAME: per game car the face's outer side: area of triangles facing +x / -x within the outermost half (seen from each side), scale + depth (look only)
+    {
+        Paths.Init(args[1]); using var root = new Pak(Paths.RootOriginal);
+        foreach (var c in CarsData.Cars().Where(c => c.Pick))
+        {
+            try
+            {
+                var (t, depth) = CarBuild.WheelFace(root, c.Name); double plus = 0, minus = 0, lo = 9, hi = -9, r = 0;
+                for (int i = 0; i + 8 < t.Length; i += 9)
+                {
+                    double ux = t[i + 3] - t[i], uy = t[i + 4] - t[i + 1], uz = t[i + 5] - t[i + 2], vx = t[i + 6] - t[i], vy = t[i + 7] - t[i + 1], vz = t[i + 8] - t[i + 2], nx = uy * vz - uz * vy;
+                    if (nx > 0) plus += nx; else minus -= nx;
+                    for (int k = 0; k < 3; k++) { lo = Math.Min(lo, t[i + 3 * k]); hi = Math.Max(hi, t[i + 3 * k]); r = Math.Max(r, Math.Sqrt(t[i + 3 * k + 1] * t[i + 3 * k + 1] + t[i + 3 * k + 2] * t[i + 3 * k + 2])); }
+                }
+                Console.WriteLine($"{c.Name,-38} area +x {plus:0.000} -x {minus:0.000}  x {lo:0.000}..{hi:0.000} radius {r:0.000} depth {depth:0.000}");
+            }
+            catch (Exception e) { Console.WriteLine($"{c.Name}: {e.Message}"); }
+        }
+        break;
+    }
+    case "facesave":        // facesave GAME OUTDIR CAR...: a game car's own wheel face file into OUTDIR (look only)
+    {
+        Paths.Init(args[1]); using var root = new Pak(Paths.RootOriginal);
+        foreach (var car in args.Skip(3)) File.WriteAllBytes(Path.Combine(args[2], "face_" + car + ".model"), CarModel.ModelBytes(root, CarBuild.FaceFile(car)));
         break;
     }
     case "wheeltest":       // wheeltest GAME GLB OUTDIR [BASE_CAR] [WHEEL_CAR] [REAR_GLB]: a custom car with the wheel .glb, built the way the build does; prints each corner's tyre / rim
@@ -1243,7 +1519,7 @@ switch (cmd)
         {
             var ty = k.Types[t];
             if (rx != null && !rx.IsMatch(ty.Name)) continue;
-            Console.WriteLine($"{ty.Name}  size={ty.Size} kind={ty.Kind}" + (ty.Bases.Count > 0 ? "  : " + string.Join(", ", ty.Bases.Select(b => b.Base >= 0 && b.Base < k.Types.Count ? k.Types[b.Base].Name : "#" + b.Base)) : ""));
+            Console.WriteLine($"{ty.Name}  size={ty.Size} kind={ty.Kind} unk={ty.Unk:X4}" + (ty.Bases.Count > 0 ? "  : " + string.Join(", ", ty.Bases.Select(b => b.Base >= 0 && b.Base < k.Types.Count ? k.Types[b.Base].Name : "#" + b.Base)) : ""));
             foreach (var f in ty.Fields) Console.WriteLine($"    +{f.Offset} {f.Name}: {(f.Type >= 0 && f.Type < k.Types.Count ? k.Types[f.Type].Name : "#" + f.Type)} flags={f.Flags:X}");
         }
         break;

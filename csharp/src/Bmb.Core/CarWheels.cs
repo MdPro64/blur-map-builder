@@ -9,8 +9,37 @@ public sealed class WheelShape
     public double[] TyreP = Array.Empty<double>(), TyreN = Array.Empty<double>(), RimP = Array.Empty<double>(), RimN = Array.Empty<double>();
     public int TyreTris => TyreP.Length / 9;
     public int RimTris => RimP.Length / 9;
+    /// a picture spot (u v) per corner and "not shiny" per triangle; one picture holds all the .glb's pictures and colours
+    public double[] TyreUv = Array.Empty<double>(), RimUv = Array.Empty<double>();
+    public bool[] TyreMatte = Array.Empty<bool>(), RimMatte = Array.Empty<bool>();
+    public Pic? Image;
+    /// the tyre has a picture (not just a colour)
+    public bool TyrePicture;
     /// how the .glb was split: "by material name" or "by radius"
     public string Split = "";
+
+    /// the same wheel without its tyre and / or its rim
+    public WheelShape Without(bool tyre, bool rim)
+    {
+        var o = (WheelShape)MemberwiseClone();
+        if (tyre) { o.TyreP = o.TyreN = o.TyreUv = Array.Empty<double>(); o.TyreMatte = Array.Empty<bool>(); }
+        if (rim) { o.RimP = o.RimN = o.RimUv = Array.Empty<double>(); o.RimMatte = Array.Empty<bool>(); }
+        return o;
+    }
+
+    /// each triangle's colour in the picture (r g b), for the car picture; null when there is none
+    public byte[]? Colours(bool tyre)
+    {
+        var uv = tyre ? TyreUv : RimUv; if (Image == null) return null;
+        var o = new byte[uv.Length / 2];
+        for (int t = 0; t < uv.Length / 6; t++)
+        {
+            double u = (uv[6 * t] + uv[6 * t + 2] + uv[6 * t + 4]) / 3, v = (uv[6 * t + 1] + uv[6 * t + 3] + uv[6 * t + 5]) / 3;
+            int x = Math.Clamp((int)((u - Math.Floor(u)) * Image.W), 0, Image.W - 1), y = Math.Clamp((int)((v - Math.Floor(v)) * Image.H), 0, Image.H - 1);
+            for (int q = 0; q < 3; q++) o[3 * t + q] = Image.Px[3 * (y * Image.W + x) + q];
+        }
+        return o;
+    }
 }
 
 /// a car's custom wheels (car["wheel_glb"] for the front, car["wheel_glb_r"] for the rear, else the front's; car["wheel_fit"] /
@@ -22,6 +51,8 @@ public sealed class CustomWheels
     public string FrontName = "", RearName = "";
     public WheelShape Of(bool rear) => rear ? Rear : Front;
     public double Size(bool rear) => rear ? SizeR : SizeF;
+    /// the same sizes with another shape on all four
+    public CustomWheels With(WheelShape s) => new() { Front = s, Rear = s, SizeF = SizeF, SizeR = SizeR, FrontName = FrontName, RearName = RearName };
 }
 
 public static class CarWheels
@@ -76,10 +107,13 @@ public static class CarWheels
     {
         var g = ModelImport.ReadGlb(path);
         var (parts, _, _) = ModelImport.GameSpace(g);
-        var P = new List<double>(); var N = new List<double>(); var nameTyre = new List<bool>();
+        (parts, var badges) = Decals.OnBody(g, parts, null, 0.7);
+        var (uvs, image) = Pictures(g, parts, badges);
+        var P = new List<double>(); var N = new List<double>(); var UV = new List<double>(); var nameTyre = new List<bool>(); var matte = new List<bool>(); var hasPic = new List<bool>();
         bool anyTyreName = false, anyOther = false;
-        foreach (var p in parts)
+        for (int pi = 0; pi < parts.Count; pi++)
         {
+            var p = parts[pi]; var gm = p.Mat >= 0 && p.Mat < g.Materials.Count ? g.Materials[p.Mat] : null;
             string mn = p.Mat >= 0 && p.Mat < g.Materials.Count ? g.Materials[p.Mat].Name : "";
             bool ty = TyreName(mn);
             for (int t = 0; t + 2 < p.Tri.Length; t += 3)
@@ -93,6 +127,8 @@ public static class CarWheels
                     if (p.Nrm.Length >= 3 * v + 3 && (p.Nrm[3 * v] != 0 || p.Nrm[3 * v + 1] != 0 || p.Nrm[3 * v + 2] != 0)) { N.Add(p.Nrm[3 * v]); N.Add(p.Nrm[3 * v + 1]); N.Add(p.Nrm[3 * v + 2]); }
                     else { N.Add(f[0]); N.Add(f[1]); N.Add(f[2]); }
                 }
+                for (int k = 0; k < 6; k++) UV.Add(uvs[pi][2 * t + k]);
+                matte.Add(gm?.Matte == true); hasPic.Add(gm?.Image != null);
                 nameTyre.Add(ty);
                 if (ty) anyTyreName = true; else anyOther = true;
             }
@@ -125,7 +161,10 @@ public static class CarWheels
             }
             how = "by radius";
         }
-        var s = new WheelShape { Split = how };
+        var s = new WheelShape { Split = how, Image = image };
+        s.TyreUv = Enumerable.Range(0, nt).Where(t => isTyre[t]).SelectMany(t => UV.GetRange(6 * t, 6)).ToArray(); s.RimUv = Enumerable.Range(0, nt).Where(t => !isTyre[t]).SelectMany(t => UV.GetRange(6 * t, 6)).ToArray();
+        s.TyreMatte = Enumerable.Range(0, nt).Where(t => isTyre[t]).Select(t => matte[t]).ToArray(); s.RimMatte = Enumerable.Range(0, nt).Where(t => !isTyre[t]).Select(t => matte[t]).ToArray();
+        s.TyrePicture = Enumerable.Range(0, nt).Any(t => isTyre[t] && hasPic[t]);
         var tp = new List<double>(); var tn = new List<double>(); var rp = new List<double>(); var rn = new List<double>();
         for (int t = 0; t < nt; t++)
         {
@@ -135,8 +174,71 @@ public static class CarWheels
         s.TyreP = tp.ToArray(); s.TyreN = tn.ToArray(); s.RimP = rp.ToArray(); s.RimN = rn.ToArray();
         // the dished side of the rim (where most of it lies) faces outwards (+x); "flip" turns it the other way
         double mx = 0; for (int i = 0; i < s.RimP.Length; i += 3) mx += s.RimP[i];
-        if (mx < 0 ^ flip) { Mirror(s.TyreP, s.TyreN); Mirror(s.RimP, s.RimN); }
+        if (mx < 0 ^ flip) { HalfTurn(s.TyreP); HalfTurn(s.TyreN); HalfTurn(s.RimP); HalfTurn(s.RimN); }
         return s;
+    }
+
+    const int PicSize = 512, Edge = 6;      // (the game's wheel picture is 256 x 256)
+
+    static double Srgb(double v) { v = Math.Clamp(v, 0, 1); return v <= 0.0031308 ? 12.92 * v : 1.055 * Math.Pow(v, 1 / 2.4) - 0.055; }
+
+    /// every part's picture spots (u v a corner, in triangle order) in one picture made of all the .glb's pictures and plain colours.
+    /// The colours get wide patches: the picture is small in the game, and far away smaller still
+    static (List<double[]> Uv, Pic Image) Pictures(Glb g, List<GlbPart> parts, Dictionary<GlbPart, Pic> badges)
+    {
+        var look = parts.Select(p =>
+        {
+            var m = p.Mat >= 0 && p.Mat < g.Materials.Count ? g.Materials[p.Mat] : null;
+            if (badges.TryGetValue(p, out var b)) return (Img: (Pic?)b, C: new[] { 1.0, 1, 1 });
+            return (Img: m?.Image, C: m != null ? m.Colour[..3] : new[] { 0.7, 0.7, 0.7 });
+        }).ToList();
+        static bool Same(double[] a, double[] b) => a.Zip(b).All(q => Math.Abs(q.First - q.Second) < 0.004);
+        var tiles = new List<(Pic I, double[] C)>(); var plain = new List<double[]>();
+        foreach (var (i, c) in look)
+            if (i != null) { if (!tiles.Any(t => t.I == i && Same(t.C, c))) tiles.Add((i, c)); }
+            else if (!plain.Any(q => Same(q, c))) plain.Add(c);
+        var corner = parts.Select(p => p.Tri.SelectMany(v => 2 * v + 1 < p.Uv.Length ? new[] { p.Uv[2 * v], p.Uv[2 * v + 1] } : new double[2]).ToArray()).ToList();
+        if (tiles.Count == 1 && plain.Count == 0 && Same(tiles[0].C, new[] { 1.0, 1, 1 })) return (corner, tiles[0].I);       // one picture: used as it is
+
+        int perRow = tiles.Count > 0 ? 8 : (int)Math.Ceiling(Math.Sqrt(Math.Max(1, plain.Count))), rows = (plain.Count + perRow - 1) / perRow;
+        int sw = PicSize / perRow, sh = tiles.Count > 0 ? Math.Min(64, PicSize / 2 / Math.Max(1, rows)) : PicSize / Math.Max(1, rows), strip = tiles.Count > 0 ? rows * sh : PicSize;
+        int k = tiles.Count > 0 ? (int)Math.Ceiling(Math.Sqrt(tiles.Count)) : 1, down = tiles.Count > 0 ? (tiles.Count + k - 1) / k : 1, w = PicSize / k, h = Math.Max(1, (PicSize - strip) / down);
+        var im = new Pic(PicSize, PicSize);
+        for (int n = 0; n < tiles.Count; n++)
+        {
+            var (src, c) = tiles[n]; var r = src.ResizeLanczos(w, h);
+            for (int y = 0; y < h; y++)
+                for (int x = 0; x < w; x++)
+                    for (int q = 0; q < 3; q++) im.Px[3 * ((n / k * h + y) * PicSize + n % k * w + x) + q] = (byte)(r.Px[3 * (y * w + x) + q] * Math.Clamp(c[q], 0, 1));
+        }
+        for (int n = 0; n < plain.Count; n++)
+            for (int y = 0; y < sh; y++)
+                for (int x = 0; x < sw; x++)
+                    for (int q = 0; q < 3; q++) im.Px[3 * ((PicSize - strip + n / perRow * sh + y) * PicSize + n % perRow * sw + x) + q] = (byte)(255 * Srgb(plain[n][q]));
+        for (int p = 0; p < parts.Count; p++)
+        {
+            var uv = corner[p]; var (img, c) = look[p];
+            if (img == null)
+            {
+                int n = plain.FindIndex(q => Same(q, c)); double u = (n % perRow + 0.5) * sw / PicSize, v = (PicSize - strip + (n / perRow + 0.5) * sh) / PicSize;
+                for (int i = 0; i < uv.Length; i += 2) { uv[i] = u; uv[i + 1] = v; }
+                continue;
+            }
+            int t = tiles.FindIndex(q => q.I == img && Same(q.C, c));
+            for (int i = 0; i + 5 < uv.Length; i += 6)
+                for (int ax = 0; ax < 2; ax++)
+                {
+                    double lo = Math.Min(uv[i + ax], Math.Min(uv[i + 2 + ax], uv[i + 4 + ax])), hi = Math.Max(uv[i + ax], Math.Max(uv[i + 2 + ax], uv[i + 4 + ax])), from = Math.Floor(lo + 1e-6);
+                    // a triangle over a repeated picture (a tyre's tread) shows it once, not its last row stretched
+                    double by = hi - from > 1.001 ? 1 / Math.Max(1, hi - lo) : 1; if (hi - from > 1.001) from = lo;
+                    for (int q = 0; q < 3; q++)
+                    {
+                        double v = Math.Clamp((uv[i + 2 * q + ax] - from) * by, 0, 1);
+                        uv[i + 2 * q + ax] = (ax == 0 ? t % k * w + Edge + v * (w - 2 * Edge) : t / k * h + Edge + v * (h - 2 * Edge)) / PicSize;
+                    }
+                }
+        }
+        return (corner, im);
     }
 
     static double[] FaceNormal(double[] pos, int a, int b, int c)
@@ -147,16 +249,10 @@ public static class CarWheels
         return new[] { x / l, y / l, z / l };
     }
 
-    /// x -> -x: the winding turns round (corners 2 and 3 swap) and the normals' x flips
-    static void Mirror(double[] p, double[] n)
+    /// the wheel turned round, its other side out (turned, not mirrored: writing on it stays readable)
+    static void HalfTurn(double[] p)
     {
-        for (int i = 0; i < p.Length; i += 3) { p[i] = -p[i]; n[i] = -n[i]; }
-        for (int t = 0; t + 8 < p.Length; t += 9)
-            for (int k = 0; k < 3; k++)
-            {
-                (p[t + 3 + k], p[t + 6 + k]) = (p[t + 6 + k], p[t + 3 + k]);
-                (n[t + 3 + k], n[t + 6 + k]) = (n[t + 6 + k], n[t + 3 + k]);
-            }
+        for (int i = 0; i < p.Length; i += 3) { p[i] = -p[i]; p[i + 2] = -p[i + 2]; }
     }
 
     /// the wheel in the car: diameter metres, outward = sigma (+1 / -1) along x, centred on c. Corner lists, like the shape's.

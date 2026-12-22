@@ -22,6 +22,13 @@ public static class Look
             int on = 1, round = 2;
             DwmSetWindowAttribute(f.Handle, 20, ref on, 4);        // dark title bar
             DwmSetWindowAttribute(f.Handle, 33, ref round, 4);     // round corners (Windows 11)
+            // Windows 11: the title bar in the program's own colours (the panel blue of the top bar under it), a soft border,
+            // light title text. The bar itself stays Windows' own (buttons, snap, drag). Older Windows ignores these
+            int Ref(Color c) => c.R | c.G << 8 | c.B << 16;
+            int cap = Ref(Theme.Panel), border = Ref(Theme.Glass), text = Ref(Theme.Text);
+            DwmSetWindowAttribute(f.Handle, 35, ref cap, 4);       // caption colour
+            DwmSetWindowAttribute(f.Handle, 34, ref border, 4);    // border colour
+            DwmSetWindowAttribute(f.Handle, 36, ref text, 4);      // title text colour
         }
         if (f.IsHandleCreated) Dark(); else f.HandleCreated += (_, _) => Dark();
         if (help != null) f.Load += (_, _) => AddHelp(f, help);

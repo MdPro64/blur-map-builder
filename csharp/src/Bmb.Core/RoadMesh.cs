@@ -19,7 +19,7 @@ public static class RoadMesh
     public static (uint Model, uint Def) Uids(JObj m, int k)
     {
         uint b = BaseUid | (((uint)(m.ContainsKey("route_uid") ? m.Int("route_uid") : 0xFFFFFF21) & 0xFF) << 8);
-        if (k >= 64) throw new InvalidOperationException("road too long for its uid block");
+        if (k >= Terrain.CapOf(m)) throw new InvalidOperationException("road too long for its uid block");
         return (b + 2 * (uint)k, b + 2 * (uint)k + 1);
     }
 

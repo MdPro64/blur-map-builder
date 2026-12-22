@@ -399,11 +399,13 @@ public sealed partial class View3D
     {
         if (_fillingLib || n?.Tag is not JObj e) { if (n != null && n.Tag == null && !_fillingLib) n.Toggle(); return; }
         if (Sc != null) { ScatterLibAdd(e); _libTree.SelectedNode = null; return; }
+        if (ObLibrary(e)) { _fillingLib = true; _libTree.SelectedNode = null; _fillingLib = false; return; }
         Placing = e;
         Select(null);
         G.Cursor = Cursors.Cross;
         _libInfo.Text = $"PLACING: {e.Str("name")}\n{UiText.KindText.GetValueOrDefault(e.Str("kind") ?? "", "")}\nclick in the view (Esc = stop)";
         Info($"Placing {e.Str("name")}: click where it should stand", YellowInfo);
+        if (ObHand) ObRefresh();
     }
     bool _fillingLib;
 
@@ -411,6 +413,7 @@ public sealed partial class View3D
 
     public void StopPlacing()
     {
+        ObStop();
         if (Placing == null) return;
         Placing = null; G.Cursor = Cursors.Default; _libInfo.Text = "";
         _fillingLib = true; _libTree.SelectedNode = null; _fillingLib = false;
@@ -420,6 +423,7 @@ public sealed partial class View3D
     {
         var p = PointUnder(mx, my);
         if (p == null || Placing == null) return;
+        if (ObHand && !Terrain.IsRamp(Placing)) { ObHandPlace(p, Placing); return; }
         var objs = ObjsCopy();
         double turn0 = 0.0;
         if (Terrain.IsRamp(Placing) && D.Road() is { } rr && net0(rr) is { } nn)
@@ -809,6 +813,7 @@ public sealed partial class View3D
     public Action? OutlinerMenuTest;
 
     /// the robot's clicks in the two lists + the hover window
+    public int LibListHeight => _libTree.Height;
     public int TestLists()
     {
         int ok = 0;
@@ -979,7 +984,7 @@ public sealed partial class View3D
         sc.Path = new Label { AutoSize = true, MaximumSize = new Size(340, 0), ForeColor = ColorTranslator.FromHtml("#6f7c8a"), Font = new Font("Segoe UI", 8f) }; page.Controls.Add(sc.Path);
         Head("2  OBJECTS");
         page.Controls.Add(new Label { Text = "Click objects in the OBJECT LIBRARY (left) to add them here", AutoSize = true, ForeColor = ColorTranslator.FromHtml("#6f7c8a"), Font = new Font("Segoe UI", 8f) });
-        sc.List = new ListBox { Width = 330, Height = 90, BackColor = ColorTranslator.FromHtml("#08111f"), ForeColor = Fg, BorderStyle = BorderStyle.None, IntegralHeight = false }; page.Controls.Add(sc.List);
+        sc.List = new ListBox { Width = 330, Height = 90, BackColor = ColorTranslator.FromHtml("#08111f"), ForeColor = Fg, BorderStyle = BorderStyle.None, IntegralHeight = false }; page.Controls.Add(sc.List); Look.DarkScroll(sc.List);
         var b = Row();
         b.Controls.Add(Theme.Btn("✖ Remove", () => { int i = sc.List.SelectedIndex >= 0 ? sc.List.SelectedIndex : sc.Items.Count - 1; if (i >= 0) { sc.Items.RemoveAt(i); sc.List.Items.RemoveAt(i); ScatterUpdate(); } }));
         sc.Rnd = new RadioButton { Text = "random", AutoSize = true, ForeColor = Fg, Checked = true, Margin = new Padding(6, 4, 2, 0) };
@@ -1044,7 +1049,7 @@ public sealed partial class View3D
         var opt = new ScatterOpt { Spacing = Num("spacing", 10, .5), Side = (string)sc.Side.SelectedItem!, SideDist = Num("side_dist", 0), Fill = Num("fill", 100, 0, 100), Align = sc.Align.Checked, Turn = Num("turn", 0), TurnRand = Num("turn_rand", 0, 0, 180), SizeMin = Num("size_min", 1, .05, 50), SizeMax = Num("size_max", 1, .05, 50), Spread = Num("spread", 0, 0), Order = sc.Rnd.Checked ? "random" : "in turn" };
         sc.Spots = Scatter.PathSpots(pts, sc.Items, opt, sc.Seed);
         var cat = Layout.Catalog();
-        int tilesFree = TileFree, lampsFree = Layout.LampPlacedMax - D.Map.Objs("objects").Count(o => cat.GetValueOrDefault(o.Str("id") ?? "")?.Str("kind") == "breakable");
+        int tilesFree = TileFree, lampsFree = Layout.LampMax(D.Map) - D.Map.Objs("objects").Count(o => cat.GetValueOrDefault(o.Str("id") ?? "")?.Str("kind") == "breakable");
         foreach (var s in sc.Spots)
         {
             var e = cat.GetValueOrDefault(s.Id);
@@ -1053,7 +1058,7 @@ public sealed partial class View3D
         }
         int n = sc.Spots.Count(s => s.Fits), lost = sc.Spots.Count - n;
         sc.Add.Text = $"✔ Add {n} object{(n == 1 ? "" : "s")}"; sc.Add.Enabled = n > 0;
-        sc.Info.Text = pts.Count < 2 ? "Draw a path: at least 2 points." : sc.Items.Count == 0 ? "Now pick objects in the library on the left." : lost > 0 ? $"Pink = where they go. RED = {lost} that do NOT fit: a map has 144 places for big objects (road pieces use some; each of your own models needs one place per piece). Only the pink ones are added - fewer copies (bigger Every / lower Fill) or smaller models help." : "Pink = where they go. Change the numbers, then Add.";
+        sc.Info.Text = pts.Count < 2 ? "Draw a path: at least 2 points." : sc.Items.Count == 0 ? "Now pick objects in the library on the left." : lost > 0 ? $"Pink = where they go. RED = {lost} that do NOT fit: a map has {Layout.TileCap(D.Map)} places for big objects (road pieces use some; each of your own models needs one place per piece). Only the pink ones are added - fewer copies (bigger Every / lower Fill) or smaller models help." : "Pink = where they go. Change the numbers, then Add.";
         G.Invalidate();
     }
 

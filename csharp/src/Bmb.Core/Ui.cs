@@ -191,13 +191,14 @@ public static class CarUi
     /// a trial of a car's custom wheels on its car model (what the build does): null = they fit (or the car has none), else what is wrong
     public static string? WheelsCheck(JObj car)
     {
-        var msgs = new List<string>();
+        var msgs = new List<string>(); var notes = new List<string>();
         var cw = CarWheels.Load(car, msgs.Add);
         if (cw == null) return msgs.Count > 0 ? msgs[0] : null;
         string bas = car.Str("base")!, wheelCar = car.Truthy("wheels") ? car.Str("wheels")! : bas, modelCar = car.Truthy("body_glb") ? CarGlb.Container : bas;
         bool ok;
         lock (_lock)
         {
+            if (WheelFaces.For(car, notes.Add) != null) return null;          // with its own pictures
             var orig = CarModel.ModelBytes(Root, CarModel.ModelPath(modelCar));
             ok = CarGlb.SwapCustomWheels((byte[])orig.Clone(), orig, Root, wheelCar, msgs.Add, cw);
         }
@@ -215,6 +216,7 @@ public static class CarUi
         {
             string c = CarIcon.Choice(Root, car);
             if (c == CarIcon.Auto) (px, w, h) = CarIcon.SideMask(Root, car);
+            else if (c == CarIcon.Own) (px, w, h) = CarIcon.PicMask(CarIcon.FilePath(car.Str("mini_pic")!));
             else (px, w, h) = DrawShape(CarIcon.GameShapes(Root)[c]);
         }
         int oh = Math.Max(1, h * width / w);
@@ -258,7 +260,7 @@ public static class CarUi
     }
 
     // ---- the car's picture ------------------------------------------------------------------------------------------
-    public sealed class Parts { public Dictionary<string, float[]> Kinds = new(); public byte[]? GlbRgb, GlassRgb; public bool[]? GlbPaint; public float[]? Smooth; }
+    public sealed class Parts { public Dictionary<string, float[]> Kinds = new(); public byte[]? GlbRgb, GlassRgb, TyreRgb, RimRgb; public bool[]? GlbPaint; public float[]? Smooth; }
     static readonly Dictionary<string, byte[]> Colours = new() { ["dark"] = new byte[] { 38, 40, 46 }, ["glass"] = new byte[] { 70, 95, 120 }, ["light"] = new byte[] { 225, 225, 210 }, ["tyre"] = new byte[] { 24, 24, 26 }, ["rim"] = new byte[] { 175, 180, 190 } };
     static readonly Dictionary<string, double> Gloss = new() { ["paint"] = 0.4, ["glb"] = 0.35, ["glass"] = 0.6, ["rim"] = 0.4, ["light"] = 0.3, ["tyre"] = 0.03 };
     static readonly Dictionary<string, GameParts> _game = new();
@@ -279,7 +281,7 @@ public static class CarUi
         {
             string glb = Path.Combine(Paths.Tracks, "cars", car.Str("body_glb")!);
             var rawB = CarModel.ReadGlbBody(glb);
-            var all = CarModel.FitGlb(rawB, refCar, fit); var rgb = GlbColours(glb);
+            var all = CarModel.FitGlb(rawB, refCar, fit); var rgb = GlbColours(rawB);
             // the glass triangles on their own ("glbglass"): the picture draws them see-through, like the game's clear glass
             int ntb = all.Length / 9;
             bool clear = CarModel.ClearGlass(car);
@@ -297,6 +299,7 @@ public static class CarUi
                     foreach (var a in l) Add(k.Split('|')[0], a);
         var src = whl ?? body;
         var custom = CarWheels.Load(car, null);        // the car's own wheels (.glb): drawn instead of the game's
+        var faces = custom != null ? WheelFaces.For(car) : null;
         foreach (var c in new[] { "frontleft", "frontright", "backleft", "backright" })
         {
             if (!refCar.Centre.TryGetValue(c, out var at) || !src.Centre.TryGetValue(c, out var frm)) continue;
@@ -306,6 +309,12 @@ public static class CarUi
                 var (ty, ri) = CarWheels.Preview(custom, c.StartsWith("back"), cdia, at[0] < 0 ? -1 : 1, to);
                 if (ty.Length > 0) Add("tyre", ty);
                 if (ri.Length > 0) Add("rim", ri);
+                if (faces != null)
+                {
+                    var sh = custom.Of(false);          // in the .glb's own colours (the tyre only when it is not the game's rubber)
+                    if (faces.Rest.Front.TyreTris == 0) p.TyreRgb = (p.TyreRgb ?? Array.Empty<byte>()).Concat(sh.Colours(true)!).ToArray();
+                    p.RimRgb = (p.RimRgb ?? Array.Empty<byte>()).Concat(sh.Colours(false)!).ToArray();
+                }
                 continue;
             }
             foreach (var kind in new[] { "tyre", "rim" })
@@ -366,29 +375,18 @@ public static class CarUi
         return bm;
     }
 
-    static byte[] GlbColours(string path)
+    /// each triangle's colour in the body's one picture (the triangles are in the body's own order)
+    static byte[] GlbColours(CarModel.Body b)
     {
-        var g = ModelImport.ReadGlb(path);
-        var (parts, _, _) = ModelImport.GameSpace(g);
-        var o = new List<byte>();
-        foreach (var part in parts)
+        int n = b.Tri.Length / 9; var o = new byte[3 * n]; var im = b.Image;
+        for (int t = 0; t < n; t++)
         {
-            var mat = part.Mat >= 0 && part.Mat < g.Materials.Count ? g.Materials[part.Mat] : null;
-            double[] col = mat != null ? mat.Colour : new[] { 0.7, 0.7, 0.7 };
-            for (int t = 0; t + 2 < part.Tri.Length; t += 3)
-            {
-                if (mat?.Image != null)
-                {
-                    double u = 0, v = 0;
-                    for (int q = 0; q < 3; q++) { u += part.Uv[2 * part.Tri[t + q]]; v += part.Uv[2 * part.Tri[t + q] + 1]; }
-                    u = Py.Mod(u / 3, 1.0); v = Py.Mod(v / 3, 1.0);
-                    var im = mat.Image; int at = ((int)(v * (im.H - 1)) * im.W + (int)(u * (im.W - 1))) * 3;
-                    for (int c = 0; c < 3; c++) o.Add((byte)(im.Px[at + c] * Math.Clamp(col[c], 0, 1)));
-                }
-                else for (int c = 0; c < 3; c++) { double s = Math.Clamp(col[c], 0, 1); o.Add((byte)(255 * (s <= 0.0031308 ? 12.92 * s : 1.055 * Math.Pow(s, 1 / 2.4) - 0.055))); }
-            }
+            if (im == null) { for (int c = 0; c < 3; c++) o[3 * t + c] = 217; continue; }
+            double u = Py.Mod((b.Uv[6 * t] + b.Uv[6 * t + 2] + b.Uv[6 * t + 4]) / 3, 1.0), v = Py.Mod((b.Uv[6 * t + 1] + b.Uv[6 * t + 3] + b.Uv[6 * t + 5]) / 3, 1.0);
+            int at = ((int)(v * (im.H - 1)) * im.W + (int)(u * (im.W - 1))) * 3;
+            for (int c = 0; c < 3; c++) o[3 * t + c] = im.Px[at + c];
         }
-        return o.ToArray();
+        return o;
     }
 
     static float[]? _env;
@@ -492,7 +490,7 @@ public static class CarUi
             for (int i = 0; i < c; i++, ti++)
             {
                 for (int q = 0; q < 3; q++)
-                    cols[3 * ti + q] = n == "glb" ? (parts.GlbPaint is { } gpa && i < gpa.Length && gpa[i] ? paint[q] : parts.GlbRgb![3 * i + q]) : n == "glbglass" ? (parts.GlassRgb is { } gr && 3 * i + q < gr.Length ? gr[3 * i + q] : (byte)20) : n == "paint" ? paint[q] : Colours[n][q];
+                    cols[3 * ti + q] = n == "glb" ? (parts.GlbPaint is { } gpa && i < gpa.Length && gpa[i] ? paint[q] : parts.GlbRgb![3 * i + q]) : n == "glbglass" ? (parts.GlassRgb is { } gr && 3 * i + q < gr.Length ? gr[3 * i + q] : (byte)20) : n == "paint" ? paint[q] : n == "tyre" && parts.TyreRgb is { } tr && 3 * i + q < tr.Length ? tr[3 * i + q] : n == "rim" && parts.RimRgb is { } rr && 3 * i + q < rr.Length ? rr[3 * i + q] : Colours[n][q];
                 gloss[ti] = (float)Gloss.GetValueOrDefault(n == "glbglass" ? "glass" : n, 0.1);
                 seeThrough[ti] = n == "glbglass";
             }

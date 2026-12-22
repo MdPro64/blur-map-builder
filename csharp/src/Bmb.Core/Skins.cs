@@ -725,7 +725,7 @@ public static class Skins
     {
         var o = new List<KeyValuePair<string, byte[]>>();
         var on = OnNow(from ?? Folder);
-        if (from != null) log("skins: not ticked - the skins of the last install are put in again (unchanged)");
+        if (from != null && on.Count > 0) log("skins: not ticked - the skins of the last install are put in again (unchanged)");
         foreach (var (car, pics) in on)
         {
             string path = ModelPath(car);

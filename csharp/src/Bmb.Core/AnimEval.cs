@@ -1,6 +1,7 @@
 // Where an animated object is at a time: the 3D preview and the Animation sub-tab use this, and it follows what
 // AnimExport writes for the game (same path curves, constant speed along each piece, the object facing the way it moves).
-// The "anim" of an object (world.json): see AnimExport. Extra key here: "rkeys" = rotation keys [{"t", "angle" (degrees)}]
+// The "anim" of an object (world.json): see AnimExport. Extra key here: "rkeys" = rotation keys [{"t", "angle" (degrees),
+// "rx", "rz" (tilt in degrees, optional)}]
 // (the Rotation row of the editor); without it each position key's "angle" is used.
 namespace Bmb.Core;
 
@@ -38,6 +39,32 @@ public static class AnimEval
         }
         return a.Num("angle");
     }
+
+    /// the tilt (degrees) at time t from the rotation keys' "rx" (around the object's side axis, X) and "rz" (around its
+    /// length, Z): smooth between keys, held before / after, like the turn
+    public static (double Rx, double Rz) TiltAt(JObj a, double t)
+    {
+        var rk = RKeys(a);
+        if (rk.Count == 0) return (0, 0);
+        if (t <= rk[0].Num("t")) return (rk[0].Num("rx"), rk[0].Num("rz"));
+        for (int i = 0; i + 1 < rk.Count; i++)
+        {
+            double t0 = rk[i].Num("t"), t1 = rk[i + 1].Num("t");
+            if (t > t1) continue;
+            double f = t1 - t0 < 1e-9 ? 1 : (t - t0) / (t1 - t0);
+            return (rk[i].Num("rx") + (rk[i + 1].Num("rx") - rk[i].Num("rx")) * f, rk[i].Num("rz") + (rk[i + 1].Num("rz") - rk[i].Num("rz")) * f);
+        }
+        return (rk[^1].Num("rx"), rk[^1].Num("rz"));
+    }
+
+    /// keys that bank (Z tilt) on a real path (2+ position keys): the game plays them with its banking path mover
+    public static bool Banks(JObj a) => Mode(a) == "keys" && Keys(a).Count >= 2 && RKeys(a).Any(k => Math.Abs(k.Num("rz")) > 0.01);
+
+    /// the tilt the preview shows = what the game plays: banking keys play the Z tilt only
+    public static (double Rx, double Rz) ShowTilt(JObj a, double t) { var (x, z) = TiltAt(a, t); return Banks(a) ? (0, z) : (x, z); }
+
+    /// any rotation key tilts the object (X or Z): the export then uses the mover that can tilt
+    public static bool Tilts(JObj a) => Mode(a) == "keys" && RKeys(a).Any(k => Math.Abs(k.Num("rx")) > 0.01 || Math.Abs(k.Num("rz")) > 0.01);
 
     // ---- the curve the game drives along (Catmull-Rom x 0.6 tangents, the same as AnimExport.Spline)
     static double[] Tangent(IList<double[]> p, int i, bool closed)
@@ -147,13 +174,15 @@ public static class AnimEval
             {
                 var ks = Keys(a);
                 if (ks.Count == 0) return (rest, restTurn + AngleAt(a, t) * deg);
+                // banking keys: the game's banking mover always faces along the path, the turn keys are not used
+                double Ang(double tt) => Banks(a) ? 0 : AngleAt(a, tt);
                 var pts = ks.Select(k => new[] { k.Num("x"), k.Num("y"), k.Num("z") }).ToList();
                 double total = ks[^1].Num("t");
                 if (a.Truthy("loop") && total > 0.05 && t > total) t %= total;
                 if (ks.Count == 1 || t <= ks[0].Num("t"))
                 {
                     double dir = ks.Count > 1 ? Along(KeyPiece(pts, 0), 0.01).Turn : restTurn - AngleAt(a, 0) * deg;
-                    return (pts[0], dir + AngleAt(a, t) * deg);
+                    return (pts[0], dir + Ang(t) * deg);
                 }
                 for (int i = 0; i + 1 < ks.Count; i++)
                 {
@@ -164,7 +193,7 @@ public static class AnimEval
                     var (p, dir) = Along(piece, len * f);
                     if (f >= 1) dir = Along(piece, Math.Max(0, len - 0.01)).Turn;
                     // the game turns the piece's angle in when the piece starts (one value per piece); turn keys are smooth
-                    return (p, dir + AngleAt(a, RKeys(a).Count > 0 ? t : t0) * deg);
+                    return (p, dir + Ang(RKeys(a).Count > 0 ? t : t0) * deg);
                 }
                 return (pts[^1], restTurn);
             }

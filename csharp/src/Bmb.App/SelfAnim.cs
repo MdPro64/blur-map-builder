@@ -18,7 +18,7 @@ public sealed partial class MainForm
         Ok($"layout (wide): the map panel is hidden in Animation ({ClientSize.Width} px)", !_rightP.Visible);
         Shot("anim_0b_wide");
         V3.SetSub("objects"); await Pump(300);
-        Ok("layout (wide): the map panel is back in Objects", _rightP.Visible);
+        Ok("layout (wide): the map panel is back in Objects", TestV2 ? V3.Docked : _rightP.Visible);      // both layouts: the 3D tab's windows
         V3.SetSub("anim"); await Pump(300);
         Size = new Size(1024, 700); await Pump(400);
         var col = V3.AnimColBounds();
@@ -162,6 +162,35 @@ public sealed partial class MainForm
         for (int i = 0; i < undo; i++) Undo();
         await Pump(200);
         Ok("undo: no moving objects left", V3.AnimatedKeys().Count == 0);
+        // Key here with no stopwatch on: makes a position key and a turn key by itself
+        V3.Select(keys[2]); V3.PlayT = 2; V3.AnimTimeMoved(); V3.AnimKeyHere(); await Pump(100);
+        Ok("Key here works with no stopwatch on", V3.AnimOf(keys[2]) is { } kh && AnimEval.Keys(kh).Count == 1 && AnimEval.RKeys(kh).Count == 1);
+        // R with only Position on: the turn is recorded (Rotation turns on by itself)
+        V3.PlayT = 4; V3.AnimTimeMoved();
+        V3.AnimSet(keys[2], new JObj { ["mode"] = "keys", ["start"] = "race", ["loop"] = true, ["keys"] = AnimEval.Keys(V3.AnimOf(keys[2])!).Select(k => (object?)k).ToList() }, "test: position only");
+        V3.AnimRecordTest(keys[2], new[] { 0.0, 0, 0 }, Math.PI / 4);
+        Ok("R records a turn with the Rotation stopwatch off", AnimEval.RKeys(V3.AnimOf(keys[2])!).Count == 1);
+        // the X ring at 6 s: a tilt key (30°), the preview tilts half way at 5 s, and the export knows it tilts
+        V3.PlayT = 6; V3.AnimTimeMoved();
+        V3.AnimRecordTest(keys[2], new[] { 0.0, 0, 0 }, 0, new[] { Math.PI / 6, 0 });
+        var ta = V3.AnimOf(keys[2])!;
+        Ok("tilt: the X ring makes a 30° tilt key", Math.Abs(AnimEval.TiltAt(ta, 6).Rx - 30) < 0.01 && AnimEval.Tilts(ta));
+        Ok($"tilt: half way at 5 s ({AnimEval.TiltAt(ta, 5).Rx:0.#}°)", Math.Abs(AnimEval.TiltAt(ta, 5).Rx - 15) < 0.01);
+        V3.PlayT = 5; V3.AnimTimeMoved(); await Pump(100);
+        Ok("tilt: the picked object tilts in the preview", V3.PickOf(keys[2]) is { } tp && Math.Abs(tp.Rx * 180 / Math.PI - 15) < 0.5);
+        Shot("anim_10_tilt");
+        // the Z ring = bank: the game plays it with the banking mover, so the preview shows only Z and faces the path
+        V3.PlayT = 6; V3.AnimTimeMoved();
+        V3.PlayT = 9; V3.AnimTimeMoved();
+        V3.AnimRecordTest(keys[2], new[] { 30.0, 0, 10 }, 0, new[] { 0, Math.PI / 9 });
+        var tb = V3.AnimOf(keys[2])!;
+        static JObj NoRKeys(JObj a) { var c = Share.Copy(a); c.Remove("rkeys"); return c; }
+        Ok($"bank: the Z ring makes a bank (20°: {AnimEval.TiltAt(tb, 9).Rz:0.#}°, {AnimEval.Keys(tb).Count} position keys)", AnimEval.Banks(tb) && Math.Abs(AnimEval.TiltAt(tb, 9).Rz - 20) < 0.01);
+        Ok("bank: the preview leaves out X tilt + turn keys (the game does)", AnimEval.ShowTilt(tb, 5).Rx == 0
+            && Math.Abs(AnimEval.Pose(tb, 3, new[] { 0.0, 0, 0 }, 0).Turn - AnimEval.Pose(NoRKeys(tb), 3, new[] { 0.0, 0, 0 }, 0).Turn) < 1e-9
+            && AnimEval.AngleAt(tb, 3) != 0);
+        Undo(); Undo(); Undo(); Undo(); Undo(); await Pump(100);
+        Ok("undo: Key here test gone", V3.AnimatedKeys().Count == 0);
         V3.SetSub("objects");
         rep.Add($"undo steps: {undo}");
     }

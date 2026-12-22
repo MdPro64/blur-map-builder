@@ -206,6 +206,67 @@ public static class KslfBuild
 
     /// a copy of `file` whose schema also has the named types of `donor` (and every type they need). Types already in
     /// the file (same name) are kept as they are; new ones go at the end, so nothing in the file changes meaning.
+    /// a new type made like `like` (same kind, size, bases), with its own name and, if given, its own fields
+    /// (name, type name, offset, flags). For types no game city has, so no donor pack can give them.
+    public static byte[] AddLike(byte[] file, string like, string name, (string Name, string Type, int Offset, int Flags)[]? fields = null, int size = -1)
+    {
+        var K = new Kslf(file);
+        if (K.TypeIndex(name) >= 0) return file;
+        int li = K.TypeIndex(like);
+        if (li < 0) throw new InvalidDataException($"no type {like} to make {name} like");
+        var ty = K.Types[li];
+        var strs = new ByteBuf(K.StringsBlob); var sAt = new Dictionary<string, int>();
+        ushort S(string s)
+        {
+            if (!sAt.TryGetValue(s, out int at)) { at = strs.Len; strs.AddSz(s); sAt[s] = at; }
+            if (at > 0xFFFF) throw new InvalidDataException("schema strings too long");
+            return (ushort)at;
+        }
+        var fl = fields?.Select(f => { int t = K.TypeIndex(f.Type); if (t < 0) throw new InvalidDataException($"no type {f.Type}"); return (f.Name, t, f.Offset, f.Flags); }).ToList()
+                 ?? ty.Fields.Select(f => (f.Name, f.Type, f.Offset, f.Flags)).ToList();
+        var s0 = new ByteBuf(Sec(K, 0, 12)); var s1 = new ByteBuf(Sec(K, 1, 4)); var s2 = new ByteBuf(Sec(K, 2, 8));
+        s0.AddU16(S(name)).AddU16((ushort)fl.Count).AddU16((ushort)ty.Bases.Count).AddU16((ushort)ty.Kind).AddU16((ushort)ty.Unk).AddU16((ushort)(size >= 0 ? size : ty.Size));
+        foreach (var f in fl) s2.AddU16(S(f.Name)).AddU16((ushort)f.Item2).AddU16((ushort)f.Offset).AddU16((ushort)f.Flags);
+        foreach (var (b, off) in ty.Bases) s1.AddU16((ushort)b).AddU16((ushort)off);
+        strs.AlignZero(4);
+        var s3 = K.Version == 2 ? Kslf.Scramble(strs.Span) : strs.ToArray();
+        var sec = new[] { s0.ToArray(), s1.ToArray(), s2.ToArray(), s3, Sec(K, 4, 8), Sec(K, 5, 16), Sec(K, 6, 6), Sec(K, 7, 1) };
+        var counts = new[] { s0.Len / 12, s1.Len / 4, s2.Len / 8, s3.Length, K.Sections[4].N, K.Sections[5].N, K.Sections[6].N, K.Sections[7].N };
+        return Assemble(K.Version, sec, counts);
+    }
+
+    /// a type the file has with NO fields (its city never used them, e.g. Mount Haruna's KnotData) gets the donor's fields
+    /// of the same-named type (same size). Data already in the file does not change: an empty type stores nothing.
+    public static byte[] FillEmptyType(byte[] file, byte[] donor, string name)
+    {
+        var K = new Kslf(file); var D = new Kslf(donor);
+        int ti = K.TypeIndex(name), di = D.TypeIndex(name);
+        if (ti < 0 || di < 0) throw new InvalidDataException($"no type {name}");
+        var ty = K.Types[ti]; var dy = D.Types[di];
+        if (ty.Fields.Count > 0 || dy.Fields.Count == 0) return file;
+        if (ty.Size != dy.Size) throw new InvalidDataException($"{name}: size {ty.Size} here, {dy.Size} in the donor");
+        var strs = new ByteBuf(K.StringsBlob); var sAt = new Dictionary<string, int>();
+        ushort S(string s)
+        {
+            if (!sAt.TryGetValue(s, out int at)) { at = strs.Len; strs.AddSz(s); sAt[s] = at; }
+            if (at > 0xFFFF) throw new InvalidDataException("schema strings too long");
+            return (ushort)at;
+        }
+        int Map(int dt) { if (dt >= D.Types.Count) return dt; int m = K.TypeIndex(D.Types[dt].Name); if (m < 0) throw new InvalidDataException($"{name}: no type {D.Types[dt].Name} here"); return m; }
+        var s0 = Sec(K, 0, 12); var s2 = Sec(K, 2, 8);
+        int at0 = 0; for (int i = 0; i < ti; i++) at0 += K.Types[i].Fields.Count;
+        var add = new ByteBuf();
+        foreach (var f in dy.Fields) add.AddU16(S(f.Name)).AddU16((ushort)Map(f.Type)).AddU16((ushort)f.Offset).AddU16((ushort)f.Flags);
+        var n2 = new byte[s2.Length + add.Len];
+        Array.Copy(s2, 0, n2, 0, at0 * 8); add.ToArray().CopyTo(n2, at0 * 8); Array.Copy(s2, at0 * 8, n2, at0 * 8 + add.Len, s2.Length - at0 * 8);
+        var n0 = (byte[])s0.Clone(); BitConverter.GetBytes((ushort)dy.Fields.Count).CopyTo(n0, 12 * ti + 2);
+        strs.AlignZero(4);
+        var s3 = K.Version == 2 ? Kslf.Scramble(strs.Span) : strs.ToArray();
+        var sec = new[] { n0, Sec(K, 1, 4), n2, s3, Sec(K, 4, 8), Sec(K, 5, 16), Sec(K, 6, 6), Sec(K, 7, 1) };
+        var counts = new[] { n0.Length / 12, K.Sections[1].N, n2.Length / 8, s3.Length, K.Sections[4].N, K.Sections[5].N, K.Sections[6].N, K.Sections[7].N };
+        return Assemble(K.Version, sec, counts);
+    }
+
     public static byte[] AddTypes(byte[] file, byte[] donor, IEnumerable<string> names)
     {
         var K = new Kslf(file); var D = new Kslf(donor);

@@ -113,6 +113,10 @@ public sealed class GlbMat
     public string Name = ""; public Pic? Image; public double[] Colour = { 1, 1, 1 }; public double Glow; public string? Note; public bool Glass;
     /// the picture with its see-through layer (only kept when the picture really has see-through parts), and the colour's own alpha
     public Rgba? Alpha; public double A = 1;
+    /// which uv set the picture uses, and how it is moved / turned / scaled on it (u = [0] u + [1] v + [2], v = [3] u + [4] v + [5])
+    public int UvSet; public double[]? UvMove;
+    static readonly string[] BadgeWords = { "decal", "badge", "badging", "sticker", "logo", "emblem", "livery", "number", "letter" };
+    public static bool BadgeName(string n) { n = n.ToLowerInvariant(); return BadgeWords.Any(n.Contains); }
     /// glTF roughness / metallic when the file says (-1 = not said)
     public double Rough = -1, Metal = -1;
     /// not shiny: named like interior / plastic / rubber ..., or a rough non-metal. In game such parts get little reflection (the vertex
@@ -265,15 +269,15 @@ public static class ModelImport
                     alpha = $" {bm.Width}x{bm.Height} {(hasA ? (lo < 250 ? "HAS see-through parts (alpha lost on import)" : "alpha channel all solid") : "no alpha")}";
                 }
                 catch (Exception) { alpha = " (picture not readable)"; }
-                w.Add("picture" + alpha + (bt.Int("texCoord") > 0 ? $", uv set {bt.Int("texCoord")} (NOT read)" : "") + (bt.Obj("extensions")?.ContainsKey("KHR_texture_transform") == true ? ", texture transform (NOT read)" : ""));
+                w.Add("picture" + alpha + (bt.Int("texCoord") > 0 ? $", uv set {bt.Int("texCoord")}" : "") + (bt.Obj("extensions")?.ContainsKey("KHR_texture_transform") == true ? ", texture transform" : ""));
             }
             else w.Add("no picture");
             if (pbr != null && (pbr.ContainsKey("metallicFactor") || pbr.ContainsKey("roughnessFactor") || pbr.ContainsKey("metallicRoughnessTexture")))
                 w.Add($"metal {(pbr.ContainsKey("metallicFactor") ? pbr.Num("metallicFactor") : 1):0.##} rough {(pbr.ContainsKey("roughnessFactor") ? pbr.Num("roughnessFactor") : 1):0.##} (NOT read)");
-            if (m.ContainsKey("alphaMode")) w.Add($"alpha mode {m.Str("alphaMode")}" + (m.Str("alphaMode") == "MASK" ? " (cut-out NOT read)" : ""));
+            if (m.ContainsKey("alphaMode")) w.Add($"alpha mode {m.Str("alphaMode")}" + (m.Str("alphaMode") == "MASK" ? " (cut-out)" : ""));
             if (m.ContainsKey("normalTexture")) w.Add("bump map (NOT read)");
             if (m.ContainsKey("emissiveTexture") || m.ContainsKey("emissiveFactor")) w.Add("emissive (read as glow)");
-            if (ex != null) w.Add("ext " + string.Join("+", ex.Keys.Select(k => k.Replace("KHR_materials_", ""))) + (ex.ContainsKey("KHR_materials_pbrSpecularGlossiness") ? " (colour/picture inside it NOT read)" : ""));
+            if (ex != null) w.Add("ext " + string.Join("+", ex.Keys.Select(k => k.Replace("KHR_materials_", ""))) + (ex.ContainsKey("KHR_materials_pbrSpecularGlossiness") ? "" : ""));
             if (vcol.Contains(i)) w.Add("vertex colours (NOT read)");
             if (uv1.Contains(i)) w.Add("2nd uv set");
             o.Add($"{i,3} {m.Str("name") ?? "?",-44} {users.GetValueOrDefault(i),6} tris | {string.Join(" | ", w)}");
@@ -296,6 +300,14 @@ public static class ModelImport
             if (matOf.TryGetValue(key, out int have)) return have;
             var m = mi != null && mi < mats.Count ? (JObj)mats[(int)mi]! : new JObj();
             var pbr = m.Obj("pbrMetallicRoughness") ?? new JObj();
+            // the older way to write a material: its colour and picture under other names
+            if (m.Obj("extensions")?.Obj("KHR_materials_pbrSpecularGlossiness") is JObj sg && !pbr.ContainsKey("baseColorTexture") && !pbr.ContainsKey("baseColorFactor"))
+            {
+                var q = new JObj(); foreach (var kv in pbr) q[kv.Key] = kv.Value; pbr = q;
+                if (sg.ContainsKey("diffuseFactor")) pbr["baseColorFactor"] = sg["diffuseFactor"];
+                if (sg.ContainsKey("diffuseTexture")) pbr["baseColorTexture"] = sg["diffuseTexture"];
+                if (sg.ContainsKey("glossinessFactor")) { pbr["roughnessFactor"] = 1 - sg.Num("glossinessFactor"); pbr["metallicFactor"] = 0.0; }
+            }
             var f = pbr.Arr("baseColorFactor")?.Select(Json.D).ToArray() ?? new double[] { 1, 1, 1, 1 };
             Pic? img = null; string? note = null;
             if (pbr.Obj("baseColorTexture") is JObj bt) (img, note) = Image(js, bin, (int)bt.Int("index"));
@@ -305,7 +317,8 @@ public static class ModelImport
             // glass: see-through (alpha blend under 95 %, or Blender's transmission), or named glass (not a "...mask": a window's frame)
             double tr = m.Obj("extensions")?.Obj("KHR_materials_transmission")?.Num("transmissionFactor") ?? 0;
             string ln = mname.ToLowerInvariant();
-            bool glass = tr > 0.05 || (m.Str("alphaMode") == "BLEND" && f.Length > 3 && f[3] < 0.95) || (ln.Contains("glass") && !ln.Contains("mask"));
+            string mode = m.ContainsKey("alphaMode") ? m.Str("alphaMode")! : "OPAQUE"; bool badge = GlbMat.BadgeName(ln), faint = mode == "BLEND" && f.Length > 3 && f[3] < 0.95;
+            bool glass = tr > 0.05 || (ln.Contains("glass") && !ln.Contains("mask") && !(badge && img != null)) || (faint && img == null);
             Rgba? alpha = null;
             if (img != null && !glass && pbr.Obj("baseColorTexture") is JObj bt2)
                 try
@@ -314,15 +327,41 @@ public static class ModelImport
                     var bv2 = (JObj)js.Arr("bufferViews")![(int)im2.Int("bufferView")]!;
                     using var ms2 = new MemoryStream(bin, (int)bv2.Int("byteOffset"), (int)bv2.Int("byteLength"));
                     using var bm2 = new System.Drawing.Bitmap(ms2);
-                    if (System.Drawing.Image.IsAlphaPixelFormat(bm2.PixelFormat))
+                    if (System.Drawing.Image.IsAlphaPixelFormat(bm2.PixelFormat) || ((bm2.PixelFormat & System.Drawing.Imaging.PixelFormat.Indexed) != 0 && bm2.Palette.Entries.Any(c => c.A < 250)))
                     {
                         var rg = Rgba.FromBitmap(bm2); int lo = 255;
                         for (int i = 3; i < rg.Px.Length; i += 4 * 7) lo = Math.Min(lo, rg.Px[i]);
                         if (lo < 250) alpha = rg;
+                        // "opaque" = the file says the picture's see-through layer is not used (many car skins keep shine there)
+                        if (mode == "OPAQUE" && !badge) alpha = null;
+                        if (alpha != null && mode == "MASK")
+                        {
+                            // cut-out: seen from the cutoff on, else not at all (a short slope keeps the edge smooth)
+                            double cut = 255 * (m.ContainsKey("alphaCutoff") ? m.Num("alphaCutoff") : 0.5);
+                            for (int i = 3; i < rg.Px.Length; i += 4) rg.Px[i] = (byte)Math.Clamp(128 + 4 * (rg.Px[i] - cut), 0, 255);
+                        }
+                        if (alpha != null && mode == "BLEND" && !badge)
+                        {
+                            // about the same half-clear everywhere, nothing solid: a window with a picture
+                            int half = 0, solid = 0, all = 0; for (int i = 3; i < rg.Px.Length; i += 4 * 7) { all++; if (rg.Px[i] is > 8 and < 220) half++; else if (rg.Px[i] >= 220) solid++; }
+                            if (half > 0.7 * all && solid < 0.05 * all) { glass = true; alpha = null; }
+                        }
                     }
                 }
                 catch (Exception) { }
-            g.Materials.Add(new GlbMat { Name = mname, Image = img, Colour = f[..3], Glow = Math.Min(1.0, glow), Note = note, Glass = glass, Alpha = alpha, A = f.Length > 3 ? f[3] : 1.0,
+            if (faint && alpha == null && !badge) glass = true;
+            int uvSet = 0; double[]? uvMove = null;
+            if (img != null && pbr.Obj("baseColorTexture") is JObj bt3)
+            {
+                uvSet = (int)bt3.Int("texCoord");
+                if (bt3.Obj("extensions")?.Obj("KHR_texture_transform") is JObj tt)
+                {
+                    if (tt.ContainsKey("texCoord")) uvSet = (int)tt.Int("texCoord");
+                    var of = tt.Arr("offset")?.Select(Json.D).ToArray() ?? new double[2]; var sc = tt.Arr("scale")?.Select(Json.D).ToArray() ?? new double[] { 1, 1 }; double ro = tt.ContainsKey("rotation") ? tt.Num("rotation") : 0, co = Math.Cos(ro), si = Math.Sin(ro);
+                    uvMove = new[] { co * sc[0], si * sc[1], of[0], -si * sc[0], co * sc[1], of[1] };
+                }
+            }
+            g.Materials.Add(new GlbMat { UvSet = uvSet, UvMove = uvMove, Name = mname, Image = img, Colour = f[..3], Glow = Math.Min(1.0, glow), Note = note, Glass = glass, Alpha = alpha, A = f.Length > 3 ? f[3] : 1.0,
                                          Paint = !glass && img == null && GlbMat.PaintName(mname),
                                          Rough = pbr.ContainsKey("roughnessFactor") ? pbr.Num("roughnessFactor") : -1, Metal = pbr.ContainsKey("metallicFactor") ? pbr.Num("metallicFactor") : -1 });
             return matOf[key] = g.Materials.Count - 1;
@@ -344,7 +383,9 @@ public static class ModelImport
                     int[] tri;
                     if (prim.ContainsKey("indices")) { var ix = Accessor(js, bin, (int)prim.Int("indices")); tri = ix.Take(ix.Length / 3 * 3).Select(v => (int)v).ToArray(); }
                     else tri = Enumerable.Range(0, n / 3 * 3).ToArray();
-                    var uv = at.ContainsKey("TEXCOORD_0") ? Accessor(js, bin, (int)at.Int("TEXCOORD_0"), true) : new double[n * 2];
+                    int mi = Material(prim["material"] == null ? null : prim.Int("material")); var gm = g.Materials[mi];
+                    string us = at.ContainsKey("TEXCOORD_" + gm.UvSet) ? "TEXCOORD_" + gm.UvSet : "TEXCOORD_0";
+                    var uv = at.ContainsKey(us) ? Accessor(js, bin, (int)at.Int(us), true) : new double[n * 2];
                     var pw = new double[n * 3];
                     for (int i = 0; i < n; i++)
                         for (int c = 0; c < 3; c++)
@@ -380,10 +421,11 @@ public static class ModelImport
                         nrm[3 * i] /= l; nrm[3 * i + 1] /= l; nrm[3 * i + 2] /= l;
                     }
                     if (det < 0) for (int t = 0; t + 2 < tri.Length; t += 3) (tri[t + 1], tri[t + 2]) = (tri[t + 2], tri[t + 1]);
-                    int stride2 = at.ContainsKey("TEXCOORD_0") ? uv.Length / Math.Max(n, 1) : 2;
+                    int stride2 = at.ContainsKey(us) ? uv.Length / Math.Max(n, 1) : 2;
                     var uv2 = new double[n * 2];
                     for (int i = 0; i < n; i++) { uv2[2 * i] = uv[stride2 * i]; uv2[2 * i + 1] = uv[stride2 * i + 1]; }
-                    g.Parts.Add(new GlbPart { Pos = pw, Nrm = nrm, Uv = uv2, Tri = tri, Mat = Material(prim["material"] == null ? null : prim.Int("material")) });
+                    if (gm.UvMove is { } mv) for (int i = 0; i < n; i++) { double x = uv2[2 * i], y = uv2[2 * i + 1]; uv2[2 * i] = mv[0] * x + mv[1] * y + mv[2]; uv2[2 * i + 1] = mv[3] * x + mv[4] * y + mv[5]; }
+                    g.Parts.Add(new GlbPart { Pos = pw, Nrm = nrm, Uv = uv2, Tri = tri, Mat = mi });
                 }
             foreach (var c in node.Arr("children") ?? new()) Visit((int)Json.L(c), world);
         }
@@ -555,7 +597,7 @@ public static class ModelImport
                     var sc = EditScale(m.Obj("edits"), n);
                     if (sc.All(v => Math.Abs(v - 1) < 1e-4)) continue;
                     string k = VKey(id, sc);
-                    if (Variants.ContainsKey(k) || VariantFirst + Variants.Count > 255) continue;
+                    if (Variants.ContainsKey(k) || VariantFirst + Variants.Count >= JoinModels.SlotFirst) continue;
                     int slot = VariantFirst + Variants.Count;
                     Variants[k] = slot; Baked[slot] = sc; VariantSize[slot] = sc; VariantOf[slot] = e;
                 }
@@ -649,6 +691,12 @@ public static class ModelImport
                 built[k] = CpModel.NewTextureIds(d, 0x0F5A0000 | ((uint)slot << 8) | ((uint)p.Mat & 0xFF));
             });
             for (int k = 0; k < ps.Count; k++) files.Add(new(ModelFile(slot, k), built[k]));
+            if (slot < VariantFirst)
+            {
+                var js = JoinModels.All.Where(j => j.Entry.Str("id") == e.Str("id")).ToList(); var jb = new byte[js.Count][];
+                Parallel.For(0, js.Count, i => jb[i] = CpModel.NewTextureIds(CpModel.MakeMesh(bas, js[i].Verts, js[i].Strip, enc[js[i].Mat]), 0x0F5A0000 | ((uint)slot << 8) | ((uint)js[i].Mat & 0xFF)));
+                for (int i = 0; i < js.Count; i++) files.Add(new(ModelFile(js[i].Slot, js[i].K), jb[i]));
+            }
             log($"imported model {e.Str("name")}: {e.Int("tris")} triangles in {ps.Count} piece(s)" + (slot >= VariantFirst ? " (own size, for an animated copy)" : ""));
         }
         return files;

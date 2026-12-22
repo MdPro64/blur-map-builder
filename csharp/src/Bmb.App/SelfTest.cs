@@ -179,6 +179,30 @@ public sealed partial class MainForm
                 Chk("wheel: the game's wheels again", !CarWheels.Wanted(_car.Car()!));
                 Undo(); Undo(); Undo(); Undo(); await Pump(200);
             }
+            {
+                // the own mini icon: a picture (see-through background) becomes the car list shape, a game shape takes it away again
+                void Chk(string what, bool ok) { Console.WriteLine((ok ? "PASS " : "FAIL ") + what); }
+                string mp = Environment.GetEnvironmentVariable("BMB_TEST_MINI") ?? "";
+                if (File.Exists(mp))
+                {
+                    TestFile = Path.GetFullPath(mp); _car.GetType().GetMethod("ImportMini", flags)!.Invoke(_car, null); await Pump(500);
+                    var mc = _car.Car()!;
+                    Chk("mini icon: the car keeps the picture", mc.Str("mini_pic") == "mini_test.png" && File.Exists(CarIcon.FilePath("mini_test.png")) && CarUi.Mini(mc) == CarIcon.Own);
+                    var (mpx, mw, mh) = CarIcon.PicMask(CarIcon.FilePath("mini_test.png"));
+                    Chk($"mini icon: the shape fills the icon width ({mw} x {mh})", mw == 480 && mh > 20 && mh <= 200 && mpx.Count(v => v) > mw * mh / 5);
+                    using (var pic = CarUi.MiniPicture(mc, 150, Theme.Bg)) Chk("mini icon: the preview draws it", pic.Width == 150);
+                    var mini = (ComboBox)_car.GetType().GetField("_mini", flags)!.GetValue(_car)!;
+                    Chk("mini icon: the list says Own picture", (mini.SelectedItem as string) == "Own picture");
+                    Shot("carui_mini_own");
+                    mini.SelectedIndex = 2; mini.GetType().GetMethod("OnSelectionChangeCommitted", flags)!.Invoke(mini, new object[] { EventArgs.Empty }); await Pump(300);
+                    Chk("mini icon: picking a game shape drops the picture", !_car.Car()!.Truthy("mini_pic") && CarUi.Mini(_car.Car()!) != CarIcon.Own && !mini.Items.Contains("Own picture"));
+                    Undo(); await Pump(200);
+                    Chk("mini icon: undo brings the picture back", _car.Car()!.Str("mini_pic") == "mini_test.png");
+                    Undo(); await Pump(200);
+                    Chk("mini icon: undo again = no picture", !_car.Car()!.Truthy("mini_pic"));
+                }
+                else Chk("mini icon: no test picture (BMB_TEST_MINI)", false);
+            }
             _car.GetType().GetMethod("ReplacePicked", flags)!.Invoke(_car, new object?[] { CarUi.Pickable()[3].Name }); await Pump(800); Shot("carui_replace");
             Undo(); await Pump(200);
             Application.Exit(); return;
@@ -209,7 +233,7 @@ public sealed partial class MainForm
                 if (m == "2d") { Map2.Fit(); await Pump(100); }
                 Shot("tour_" + m);
             }
-            // Lighting: Advanced open, then the other layout (Simple / Advanced)
+            // Lighting: Advanced open, then the other layout (Classic / Modern)
             SetMode("car"); _car.Page(true); await Pump(250); Shot("tour_car_sound"); _car.Page(false);
             // the top bar at the robot's window sizes (the same check as the full robot test)
             var was = Size;
@@ -225,7 +249,7 @@ public sealed partial class MainForm
             }
             Size = was; await Pump(150);
             SetMode("light"); _lightAdv = true; LightBuild(); await Pump(250); Shot("tour_light_more"); _lightAdv = false;
-            SetSimple(!Simple); SetMode("light"); await Pump(300); Shot("tour_light_other_layout"); SetSimple(!Simple); await Pump(200);
+            SetLayout(!Modern); SetMode("light"); await Pump(300); Shot("tour_light_other_layout"); SetLayout(!Modern); await Pump(200);
             SetMode("2d"); Map2.Sel = 4; RefreshProps(); await Pump(150); Shot("tour_2d_point");
             SetMode("3d"); V3.Select("obj:0"); await Pump(200); Shot("tour_3d_selected"); V3.Select(null);
             void ShotOf(Form? f, string name)
@@ -252,10 +276,22 @@ public sealed partial class MainForm
         {
             // the "test v1" layout: pictures of the 2D tab + a round trip between the layouts
             SetMode("2d"); Map2.Fit(); await Pump(250);
-            Ok("v1: the Advanced bar has its own Type box + Snap", TypeBox.Parent != null && _snapBox.Parent != null && !TestV1);
-            Shot("v1_adv_2d");
+            Ok("classic: the layout at the start (no saved choice)", TestV1 && TestV2 && !Modern);
             SetTestV1(true); Map2.Fit(); await Pump(300);
-            Ok("v1: the layout is on", TestV1 && _v1Bar!.Visible && !Simple);
+            Ok("v1: the layout is on", TestV1 && _v1Bar!.Visible && !Modern);
+            Ok("classic: tabs + Save / Play / Build on top, no icon rail", _topPanel.Visible && _save.Parent == _topRight && _topRight.Parent == _topPanel && !_v2Rail!.Visible && !_v2Bar!.Visible);
+            Ok("classic: the side panels are windows (Maps, Properties, Checks)", _dpMaps!.Open && _dpProps!.Open && _dpChecks!.Open && _hostL!.Visible && !_leftP.Visible);
+            int gb = GearBlinked;
+            _dock!.Close(_dpChecks); await Pump(150); Ok("classic: ✕ closes a window", !_dpChecks.Open);
+            Ok("classic: closing a window points at ⚙ (it blinks)", GearBlinked > gb);
+            SettingsMenu(_save); await Pump(200); Shot("classic_gear_menu");
+            bool hasWin = LastMenu!.Items.OfType<ToolStripMenuItem>().Any(i => i.Text.Contains(Lang.T("Windows")));
+            LastMenu?.Close();
+            Ok("classic: ⚙ has the Windows list", hasWin);
+            _dock.Show(_dpChecks); await Pump(150); Ok("classic: the Windows list brings it back", _dpChecks.Open);
+            _dock.ToggleMaximize(_dpProps.Group!); await Pump(150); Ok("classic: maximise works", _dpProps.Group!.Column?.Maximized == _dpProps.Group);
+            _dock.ToggleMaximize(_dpProps.Group!); _dock.ToggleMinimize(_dpChecks.Group!); await Pump(150); Ok("classic: minimise works", _dpChecks.Group!.Minimized);
+            _dock.ToggleMinimize(_dpChecks.Group!); await Pump(150);
             Ok("v1: the tool bar has height", _toolRow.Visible && _toolRow.Height > 30);
             Ok("v1: the Select tool is lit", _tools["select"].Any(t => t.Checked));
             Shot("v1_2d");
@@ -288,11 +324,29 @@ public sealed partial class MainForm
             foreach (var m in new[] { "3d", "surface", "ai", "land", "collision", "light", "car", "skins", "tweaks", "share" }) { SetMode(m); await Pump(200); Shot("v1_other_" + m); }
             Ok("v1: other tabs keep the Advanced bar", _bars[ "surface"] == _advBars["surface"]);
             SetMode("2d"); await Pump(150);
-            SetSimple(true); await Pump(200); Ok("v1: Simple works after it", Simple && !TestV1 && Map2.V1 == false);
-            SetTestV1(true); await Pump(200); SetSimple(false); await Pump(200);
-            Ok("v1: back in Advanced the bar + Type box + Snap are as before", !TestV1 && !Simple && TypeBox.Parent != null && TypeBox.Parent.Visible && _snapBox.Parent!.Visible);
-            Shot("v1_back_adv");
-            Ok("v1: Checks title back to normal", _chkHead!.Text.EndsWith("CHECKS") || _chkHead.Text == Lang.T("CHECKS"));
+            _tabTime.Restart(); await Pump(300);          // long after the last tab change, like a person switching later
+            SetLayout(true); await Pump(250);
+            Ok("modern: no loading bar left after the switch", !_load.Up);
+            Ok("modern: icon rail on, top bar off, the same windows", Modern && TestV2 && _v2Rail!.Visible && !_topPanel.Visible && _dpProps!.Open && _save.Parent != _topRight);
+            Shot("classic_to_modern");
+            SetMode("3d"); await Pump(300); await Pump(300);
+            SetLayout(false); await Pump(250);
+            foreach (var lay in new[] { false, true })
+            {
+                string n = lay ? "modern" : "classic";
+                SetLayout(lay); SetMode("3d"); V3.SetSub("objects"); await Pump(300);
+                Ok($"{n} 3D: a Maps window with the map list", _dp3Maps!.Open && _tree.FindForm() == this && _v3MapsBox.Contains(_tree) && _h3L!.Visible);
+                Shot($"{n}_3d_maps");
+                int li = D.Li, mi = D.Mi; var others = _treeRows.Select((r, i) => (r, i)).Where(x => x.r.M >= 0 && (x.r.L, x.r.M) != (li, mi)).ToList();
+                if (others.Count > 0) { _tree.SelectedIndex = others[0].i; await Pump(200); Ok($"{n} 3D: picking a map there switches the map", (D.Li, D.Mi) == others[0].r); D.Li = li; D.Mi = mi; Tree(); V3.Dirty(); await Pump(150); }
+                SetMode("2d"); await Pump(250);
+                Ok($"{n} 2D: the map list is back in the 2D Maps window", _v2MapsBox!.Contains(_tree));
+            }
+            SetLayout(false); SetMode("3d"); await Pump(300);
+            Ok("classic: no loading bar left after the switch (3D tab open)", !_load.Up);
+            SetMode("2d"); await Pump(250);
+            Ok("classic again: buttons back on top, rail gone, windows still there", !Modern && TestV2 && _topPanel.Visible && _save.Parent == _topRight && _build.Parent == _topRight && !_v2Rail.Visible && _dpProps!.Open && _hostL!.Visible);
+            Shot("modern_to_classic");
             File.WriteAllLines(Path.Combine(outDir, "ui_timing.txt"), rep);
             return;
         }
@@ -379,10 +433,8 @@ public sealed partial class MainForm
             Ok("v2: dock columns hide on the Lighting tab", true);
             V2ResetWindows(); await Pump(200);
             SetTestV1(true); await Pump(250);
-            Ok("v2: leaving restores the old panels", !TestV2 && _props.Parent == _rightP && _checks.Parent == _lowP && _tree.Parent == _leftP && _leftP.Visible && _rightP.Visible && _topRight.Parent == _topPanel && _save.Parent == _topRight && _build.Parent == _topRight && !_v2Bar!.Visible);
-            Shot("v2_back_v1");
-            SetSimple(false); await Pump(200); Shot("v2_back_adv");
-            Ok("v2: Advanced again", !TestV1 && !TestV2 && _topPanel.Visible && !_v2Rail.Visible);
+            Ok("v2: Classic keeps the windows, the buttons go back on top", TestV2 && !Modern && _topRight.Parent == _topPanel && _save.Parent == _topRight && _build.Parent == _topRight && !_v2Bar!.Visible && _topPanel.Visible && !_v2Rail.Visible);
+            Shot("v2_back_classic");
             SetTestV2(true); await Pump(400);
             Ok("v2: back in test v2 with the windows", TestV2 && _hostL.Visible && _props.Parent != _rightP);
             Shot("v2_again");
@@ -440,8 +492,8 @@ public sealed partial class MainForm
             Shot("v2_settings");
             Press(Keys.Tab); OnKeyUp(new KeyEventArgs(Keys.Tab)); await Pump(200); Ok("v2: Tab after the last tab goes round to the first", Mode == "2d");
             SetMode("settings"); await Pump(150);
-            SetSimple(false); await Pump(250);
-            Ok("v2: switching the layout from Settings leaves a normal tab", Mode == "2d" && !_settingsPage!.Visible && !TestV2);
+            SetLayout(false); await Pump(250);
+            Ok("v2: switching the layout from Settings leaves a normal tab", Mode == "2d" && !_settingsPage!.Visible && !Modern);
             SetTestV2(true); await Pump(300);
             V2Preset("Classic"); await Pump(200);
             File.WriteAllLines(Path.Combine(outDir, "ui_timing.txt"), rep);

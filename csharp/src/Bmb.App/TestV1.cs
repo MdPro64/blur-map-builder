@@ -1,4 +1,5 @@
-// The "TEST V1" layout: a third window layout (next to Simple and Advanced) used to try a new look, one tab at a time.
+// The CLASSIC layout (it was "test v1"): the tabs on top, the new look of the tool bars. Its side panels are the same windows as
+// the Modern layout's (TestV2.cs / DockUi.cs).
 // So far only the 2D map tab is redone; every other tab looks like Advanced. Nothing here runs unless the layout is chosen
 // (⚙ > Test v1 layout). What changes on the 2D tab:
 //   - tool bar: one row of groups, tools as chips with a key cap ("A") instead of "(A)" in the text, the chosen tool is lit
@@ -187,17 +188,8 @@ public sealed partial class MainForm
         if (_chkHead != null) _chkHead.Click += (_, _) => { if (V1Side) { _v1ChecksOpen = !_v1ChecksOpen; FitPanels(); V1ChecksHead(); } };
     }
 
-    /// ⚙ > Test v1 layout (on = this layout, off = back to Advanced)
-    public void SetTestV1(bool on, bool show = true)
-    {
-        if (!on) { SetSimple(false, show); return; }
-        if (TestV2) V2Detach();
-        SetSimple(false, false);
-        TestV1 = true; _bars = _v1Bars!;
-        if (show && !_test) try { File.WriteAllText(LayoutModeFile, "testv1"); } catch (IOException) { }
-        V1Refresh();
-        if (show) { ShowTab(Mode); Say("Test v1 layout: new look, only the 2D map tab is done so far. ⚙ > Advanced layout to go back", Theme.Good); }
-    }
+    /// the Classic layout (kept under its old name for the robot test)
+    public void SetTestV1(bool on = true, bool show = true) => SetLayout(false, show);
 
     /// after the layout changed: the canvas strip, the lit tool, the checks line
     void V1Refresh()

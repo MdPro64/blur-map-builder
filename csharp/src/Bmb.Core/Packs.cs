@@ -80,9 +80,10 @@ public static class Packs
         if (car.Obj("sounds") is { } sd)
             foreach (var (k, v) in sd) if (v is string f && f.Length > 0) yield return ("sounds", k, Path.Combine(CarsDir, OwnSound.Folder), f);
         if (car.Truthy("logo")) yield return ("logo", null, Path.Combine(CarsDir, CarLogo.Folder), car.Str("logo")!);
+        if (car.Truthy("mini_pic")) yield return ("mini_pic", null, Path.Combine(CarsDir, CarIcon.Folder), car.Str("mini_pic")!);
     }
 
-    static string Sub(string folder) => folder.EndsWith(OwnSound.Folder) ? "sounds/" : folder.EndsWith(CarLogo.Folder) ? "logo/" : "body/";
+    static string Sub(string folder) => folder.EndsWith(OwnSound.Folder) ? "sounds/" : folder.EndsWith(CarLogo.Folder) ? "logo/" : folder.EndsWith(CarIcon.Folder) ? "icon/" : "body/";
 
     /// a car and everything it needs into one .blurcar. Returns the number of files packed (and the ones that were missing)
     public static (int Packed, List<string> Missing) ExportCar(JObj car, string path)

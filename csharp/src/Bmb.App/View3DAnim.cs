@@ -22,6 +22,7 @@ public sealed partial class View3D
     RadioButton _subObj = null!, _subAnim = null!; Control _subRow = null!;
     readonly HashSet<string> _moving = new();
     readonly Dictionary<string, (double[] P, double T)> _rest = new();
+    readonly Dictionary<string, (double Rx, double Rz)> _restTilt = new();   // each object's own tilt (radians), for the tilt keys
     public string? PathEditing;      // obj key whose path is being drawn / edited
     public string? TrigPlacing;      // obj key whose trigger box is being placed
     int _dragPt = -1;
@@ -116,7 +117,7 @@ public sealed partial class View3D
         B("■ Stop", () => { AnimStop(); PlayT = 0; AnimTimeMoved(); }, "Stop and go back to the start");
         _animTime = new Label { AutoSize = true, ForeColor = ColorTranslator.FromHtml("#ffd23b"), Font = Theme.Bold, Margin = new Padding(10, 6, 10, 0), Text = "0.00 s" };
         bar.Controls.Add(_animTime);
-        B("◆ Key here", AnimKeyHere, "Add a key at the time marker for each row whose stopwatch is on (keyframes only)");
+        B("◆ Key here", AnimKeyHere, "Add a key at the time marker for each row whose stopwatch is on (none on: Position and Rotation turn on)");
         B("✖ Delete key", AnimDeleteKeys, "Delete the selected keys (Delete)");
         B("↔ Fit", () => _tl.Fit(), "Show the whole animation in the timeline");
         _animInfo = new Label { AutoSize = true, ForeColor = ColorTranslator.FromHtml("#8a97a6"), Margin = new Padding(10, 6, 4, 0), UseMnemonic = false };
@@ -265,8 +266,10 @@ public sealed partial class View3D
             if (KeyEditor(key!, a) == false)
                 L(nk < 3 ? "How: move the time marker (top of the timeline), then press G or R and move / turn the object. With a row's stopwatch on, each change is a key at that time."
                     : "Click a key (diamond) in the timeline to type its time and place exactly.", ColorTranslator.FromHtml("#9aa8b8"));
-            if (nk < 2) L("At least 2 position keys are needed before it moves in the game.", Theme.Warn);
-            if (nk >= 2 && nr > 0) L("In the game the object faces the way it drives; the rotation keys add a turn to that, changed at each position key.", ColorTranslator.FromHtml("#6f7c8a"));
+            if (nk < 2 && nr < 2) L("At least 2 position keys (or 2 rotation keys) are needed before it moves in the game.", Theme.Warn);
+            if (AnimEval.Banks(a)) L("Bank (Z tilt): in the game it flies like Amboy's planes - it faces the way it moves (climbs tilt the nose) and banks with your Z keys. Turn (Y) and X tilt keys are not used in the game.", Theme.Warn);
+            else if (AnimEval.Tilts(a)) L("⚠ Tilt (X / Z) shows here only: the game can bank (Z) an object that moves through 2+ position keys; X tilt is left out.", Theme.Warn);
+            else if (nk >= 2 && nr > 0) L("In the game the object faces the way it drives; the rotation keys add a turn to that, changed at each position key.", ColorTranslator.FromHtml("#6f7c8a"));
         }
         else if (mode == "path")
         {
@@ -336,7 +339,12 @@ public sealed partial class View3D
             S("Height (m)", "y", k.Num("y"), 0.5, -10000, 10000, "0.##");
             S("Z (m)", "z", k.Num("z"), 1, -100000, 100000, "0.##");
         }
-        else S("Turn (°)", "angle", k.Num("angle"), 15, -3600, 3600, "0.#");
+        else
+        {
+            S("Turn Y (°)", "angle", k.Num("angle"), 15, -3600, 3600, "0.#");
+            S("Tilt X (°)", "rx", k.Num("rx"), 15, -3600, 3600, "0.#");
+            S("Tilt Z (°)", "rz", k.Num("rz"), 15, -3600, 3600, "0.#");
+        }
         var go = Theme.Colored("⏵  Go to this key", "#24324a", () => { AnimStop(); PlayT = t; AnimTimeMoved(); });
         go.AutoSize = false; go.Width = Math.Max(120, _animSet.ClientSize.Width - 16); go.Height = 26; go.TextAlign = ContentAlignment.MiddleLeft;
         _animSet.Controls.Add(go);
@@ -406,6 +414,14 @@ public sealed partial class View3D
     }
 
     static JObj KeyAt(double t, double[] p) => new() { ["t"] = Math.Round(t, 2), ["x"] = Math.Round(p[0], 2), ["y"] = Math.Round(p[1], 2), ["z"] = Math.Round(p[2], 2) };
+    /// a rotation key: turn (Y) and tilt (X / Z) in degrees; a tilt of 0 is left out (old maps have none)
+    static JObj RKeyAt(double t, double ang, double rx, double rz)
+    {
+        var k = new JObj { ["t"] = Math.Round(t, 2), ["angle"] = Math.Round(ang, 1) };
+        if (Math.Abs(rx) > 0.01) k["rx"] = Math.Round(rx, 1);
+        if (Math.Abs(rz) > 0.01) k["rz"] = Math.Round(rz, 1);
+        return k;
+    }
     static List<object?> Pt3(double[] p) => new() { Math.Round(p[0], 2), Math.Round(p[1], 2), Math.Round(p[2], 2) };
 
     void AnimField(string key, string field, object v, string say)
@@ -530,8 +546,8 @@ public sealed partial class View3D
     /// after a rebuild: remember where each object stands (its rest), then move the animated ones to the time
     void AnimAfterScene()
     {
-        _rest.Clear();
-        foreach (var p in Picks) if (p.Key.StartsWith("obj:") && !_rest.ContainsKey(p.Key)) _rest[p.Key] = ((double[])p.Pos.Clone(), p.Turn);
+        _rest.Clear(); _restTilt.Clear();
+        foreach (var p in Picks) if (p.Key.StartsWith("obj:") && !_rest.ContainsKey(p.Key)) { _rest[p.Key] = ((double[])p.Pos.Clone(), p.Turn); _restTilt[p.Key] = (p.Rx, p.Rz); }
         EmSync();
         AnimRefresh();
         AnimPosePicks();
@@ -554,8 +570,11 @@ public sealed partial class View3D
         {
             if (!_rest.TryGetValue(p.Key, out var r)) continue;
             var pose = on ? PoseOf(p.Key) : null;
-            if (pose == null) { p.Pos = (double[])r.P.Clone(); p.Turn = r.T; continue; }
+            var r0 = _restTilt.GetValueOrDefault(p.Key);
+            if (pose == null) { p.Pos = (double[])r.P.Clone(); p.Turn = r.T; p.Rx = r0.Rx; p.Rz = r0.Rz; continue; }
             p.Pos = (double[])pose.Value.P.Clone(); p.Turn = pose.Value.Turn;
+            var (tx, tz) = AnimEval.ShowTilt(AnimOf(p.Key)!, PlayT);
+            p.Rx = r0.Rx + tx * Math.PI / 180; p.Rz = r0.Rz + tz * Math.PI / 180;
         }
     }
 
@@ -576,9 +595,13 @@ public sealed partial class View3D
         foreach (var key in _moving)
         {
             if (ViewHidden.Contains(key) || !_rest.TryGetValue(key, out var r) || PoseOf(key) is not { } pose) continue;
-            double d = pose.Turn - r.T, c = Math.Cos(d), s = Math.Sin(d);
-            double tx = pose.P[0] - (c * r.P[0] + s * r.P[2]), ty = pose.P[1] - r.P[1], tz = pose.P[2] - (-s * r.P[0] + c * r.P[2]);
-            float[] m = { (float)c, 0, (float)-s, 0, 0, 1, 0, 0, (float)s, 0, (float)c, 0, (float)tx, (float)ty, (float)tz, 1 };
+            // the drawn object stands at rest (its own turn + tilt): turn it from there to the pose, R = new axes x rest axes^T
+            var r0 = _restTilt.GetValueOrDefault(key); var (gx, gz) = AnimEval.ShowTilt(AnimOf(key)!, PlayT);
+            var An = Layout.ActorAxes3(pose.Turn, r0.Rx + gx * Math.PI / 180, r0.Rz + gz * Math.PI / 180); var Ar = Layout.ActorAxes3(r.T, r0.Rx, r0.Rz);
+            var R = new double[3, 3];
+            for (int i = 0; i < 3; i++) for (int j = 0; j < 3; j++) R[i, j] = An[0][i] * Ar[0][j] + An[1][i] * Ar[1][j] + An[2][i] * Ar[2][j];
+            double tx = pose.P[0] - (R[0, 0] * r.P[0] + R[0, 1] * r.P[1] + R[0, 2] * r.P[2]), ty = pose.P[1] - (R[1, 0] * r.P[0] + R[1, 1] * r.P[1] + R[1, 2] * r.P[2]), tz = pose.P[2] - (R[2, 0] * r.P[0] + R[2, 1] * r.P[1] + R[2, 2] * r.P[2]);
+            float[] m = { (float)R[0, 0], (float)R[1, 0], (float)R[2, 0], 0, (float)R[0, 1], (float)R[1, 1], (float)R[2, 1], 0, (float)R[0, 2], (float)R[1, 2], (float)R[2, 2], 0, (float)tx, (float)ty, (float)tz, 1 };
             GL.glPushMatrix();
             fixed (float* mp = m) GL.glMultMatrixf(mp);
             var rs = M.Ranges.GetValueOrDefault(key) ?? new();
@@ -747,7 +770,9 @@ public sealed partial class View3D
         if (a0 == null) return false;
         var a = Share.Copy(a0);
         string mode = AnimEval.Mode(a);
-        bool moved = op.Delta.Any(v => Math.Abs(v) > 1e-6), turned = Math.Abs(op.DTurn) > 1e-6;
+        bool tilted = op.Kind == "turn" && op.DRot.Any(v => Math.Abs(v) > 1e-6);
+        bool moved = op.Delta.Any(v => Math.Abs(v) > 1e-6), turned = Math.Abs(op.DTurn) > 1e-6 || tilted;
+        if (mode == "path" && tilted) { _f.Say("A path only turns around the up axis: switch to ◆ Keys to tilt (X / Z)"); G.Invalidate(); return true; }
         if (mode == "path")
         {
             if (moved && a.Arr("path") is { } l)
@@ -757,7 +782,8 @@ public sealed partial class View3D
             return true;
         }
         if (mode != "keys") return false;
-        bool posOn = AnimEval.Keys(a).Count > 0, rotOn = AnimEval.RKeys(a).Count > 0, done = false;
+        // a move / turn turns its row's stopwatch on by itself (no need to click ⏱ first)
+        bool posOn = moved || AnimEval.Keys(a).Count > 0, rotOn = turned || AnimEval.RKeys(a).Count > 0, done = false;
         double t = Math.Round(PlayT, 2);
         if (moved && posOn)
         {
@@ -770,8 +796,9 @@ public sealed partial class View3D
         if (turned && rotOn)
         {
             double ang = Math.Round(AnimEval.AngleAt(a, t) + op.DTurn * 180 / Math.PI, 1);
+            var (tx, tz) = AnimEval.TiltAt(a, t);
             var rk = AnimEval.RKeys(a).Where(k => Math.Abs(k.Num("t") - t) > 0.03).Select(k => (object?)k).ToList();
-            rk.Add(new JObj { ["t"] = t, ["angle"] = ang });
+            rk.Add(RKeyAt(t, ang, tx + op.DRot[0] * 180 / Math.PI, tz + op.DRot[1] * 180 / Math.PI));
             a["rkeys"] = rk.OrderBy(k => ((JObj)k!).Num("t")).ToList();
             done = true;
         }
@@ -787,10 +814,10 @@ public sealed partial class View3D
     }
 
     /// for the robot test: a move / turn as if made with G / R
-    public bool AnimRecordTest(string key, double[] delta, double dturn)
+    public bool AnimRecordTest(string key, double[] delta, double dturn, double[]? drot = null)
     {
         var p = PickOf(key); if (p == null) return false;
-        return AnimRecord(p, new Op { Kind = dturn != 0 ? "turn" : "move", Delta = delta, DTurn = dturn });
+        return AnimRecord(p, new Op { Kind = dturn != 0 || drot != null ? "turn" : "move", Delta = delta, DTurn = dturn, DRot = drot ?? new double[2] });
     }
     public void AnimStartTest(string key, string mode) => AnimStart(key, mode);
     public void KeyEditTest(string key, string row, double t, string field, double v) => KeyEdit(key, row, t, field, v);
@@ -818,15 +845,18 @@ public sealed partial class View3D
     public void AnimKeyHere()
     {
         var key = Sel; var a = AnimOf(key);
-        if (key == null || a == null || AnimEval.Mode(a) != "keys") { _f.Say("Keys: pick an object with keyframes first"); return; }
-        var p = PickOf(key);
+        if (AnimNo(key) is { } no) { _f.Say(no); return; }
+        if (a != null && AnimEval.Mode(a) != "keys") { _f.Say("Key here is for keyframes: switch this object to ◆ Keys first (right)"); return; }
+        var p = PickOf(key!);
         if (p == null) return;
-        var b = Share.Copy(a); double t = Math.Round(PlayT, 2);
+        // no stopwatch on (or no animation yet): Key here turns both on itself, so a key is made at once
+        var b = a == null ? new JObj { ["mode"] = "keys", ["start"] = "race", ["loop"] = true } : Share.Copy(a);
+        double t = Math.Round(PlayT, 2);
         bool posOn = AnimEval.Keys(b).Count > 0, rotOn = AnimEval.RKeys(b).Count > 0;
+        if (!posOn && !rotOn) posOn = rotOn = true;
         if (posOn) b["keys"] = AnimEval.Keys(b).Where(k => Math.Abs(k.Num("t") - t) > 0.03).Append(KeyAt(t, p.Pos)).OrderBy(k => k.Num("t")).Select(k => (object?)k).ToList();
-        if (rotOn) b["rkeys"] = AnimEval.RKeys(b).Where(k => Math.Abs(k.Num("t") - t) > 0.03).Append(new JObj { ["t"] = t, ["angle"] = Math.Round(AnimEval.AngleAt(b, t), 1) }).OrderBy(k => k.Num("t")).Select(k => (object?)k).ToList();
-        if (!posOn && !rotOn) { _f.Say("Turn on a stopwatch (Position or Rotation) first"); return; }
-        AnimSet(key, b, $"Key at {t:0.00} s");
+        if (rotOn) { var (tx, tz) = AnimEval.TiltAt(b, t); b["rkeys"] = AnimEval.RKeys(b).Where(k => Math.Abs(k.Num("t") - t) > 0.03).Append(RKeyAt(t, AnimEval.AngleAt(b, t), tx, tz)).OrderBy(k => k.Num("t")).Select(k => (object?)k).ToList(); }
+        AnimSet(key!, b, $"Key at {t:0.00} s");
     }
 
     /// a stopwatch: on = keys start at the time marker, off = all keys of that row go (like After Effects)
@@ -942,7 +972,7 @@ public sealed class AnimTimeline : Control
         {
             o.Add((k, "obj", k));
             if (k != sel) continue;
-            o.Add((k, "pos", "Position")); o.Add((k, "rot", "Rotation (Y)")); o.Add((k, "scale", "Scale")); o.Add((k, "tilt", "Tilt (X / Z)"));
+            o.Add((k, "pos", "Position")); o.Add((k, "rot", "Rotation (X / Y / Z)")); o.Add((k, "scale", "Scale"));
         }
         return o;
     }

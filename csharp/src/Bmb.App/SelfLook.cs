@@ -105,18 +105,16 @@ public sealed partial class MainForm
         V3.Select(null);
         ok("Eye and solo do not change the map", Json.Dumps(D.World, -1) == before);
         ok("Language box in the corner", _langBox.Visible && _langBox.Items.Count == 2);
-        // 3D hides the map panel below 1700 px wide (the view needs the room): fold them all on a wide window
+        // F4: all windows away, the view gets their room; F4 again: back as they were
         var oldSize = Size; Size = new Size(1800, Height); await pump(150);
-        int wide = G.Width;
-        foreach (var n in new[] { "left", "library", "objects", "right" }) ToggleFold(n);
-        await pump(150); G.Refresh(); shot("fold_all");
-        ok("Arrows fold all four panels", _leftP.Width == FoldW && _rightP.Width == FoldW && G.Width > wide + 500 && _folds.Values.All(f => f.Arrow.Visible && f.Arrow.Right <= f.Panel.Width));
-        ok("A folded panel shows only its arrow", _folds.Values.All(f => f.Panel.Controls.Cast<Control>().All(c => c == f.Arrow || !c.Visible)));
+        int wide = G.Width; var open3 = _dock3!.Panels.Where(p => p.Open).Select(p => p.Key).ToList();
+        ok($"3D windows at the start (library list {V3.LibListHeight} high)", open3.Count == 6 && V3.LibListHeight >= 150 && _dpObst!.Group == _dpLib!.Group);
+        V3ToggleFocus(); await pump(150); G.Refresh(); shot("fold_all");
+        ok("F4 hides all windows", !_dock3.Panels.Any(p => p.Open) && G.Width > wide + 500);
+        V3ToggleFocus(); await pump(150);
+        ok("F4 brings them back", _dock3.Panels.Where(p => p.Open).Select(p => p.Key).SequenceEqual(open3) && Math.Abs(G.Width - wide) <= 4);
         SetMode("2d"); SetMode("3d"); await pump(100);
-        ok("Panels stay folded after a tab change", _rightP.Width == FoldW && IsFolded("library"));
-        foreach (var n in new[] { "left", "library", "objects", "right" }) ToggleFold(n);
-        await pump(150);
-        ok($"Arrows open them again (view {G.Width} was {wide}, hidden: {string.Join(",", _folds.Values.SelectMany(f => f.Panel.Controls.Cast<Control>().Where(c => !c.Visible).Select(c => f.Panel.GetType().Name + "/" + c.GetType().Name + "/" + c.Text)))})", _rightP.Width > FoldW && G.Width <= wide + 30 && _folds.Values.All(f => f.Panel.Controls.Cast<Control>().All(c => c.Visible)));
+        ok("The same windows after a tab change", _dock3.Panels.Where(p => p.Open).Select(p => p.Key).SequenceEqual(open3));
         Size = oldSize; await pump(150);
         WithTilt(10, r => { V3.Dirty(); V3.Ensure(); int i = Enumerable.Range(0, r.Count).OrderByDescending(k => Math.Abs(r.Tan[k])).First(); V3.LookAt(r.Centre[i].X, r.Height[i], r.Centre[i].Z, r.Heading[i]); G.Refresh(); Application.DoEvents(); shot("sun_tilt"); });
         V3.ToggleShadows(false); G.Refresh(); ok("Shadows off", !V3.Shadows); V3.ToggleShadows(true); G.Refresh(); ok("Shadows on", V3.Shadows);
@@ -259,7 +257,7 @@ public sealed partial class MainForm
         V3.LookAt(r.Centre[0].X, r.Height[0] + 10, r.Centre[0].Z, r.Heading[0] + 2.0); V3.Dist = 420; V3.Pitch = 0.18; G.Refresh(); await pump(80); shot("land_tab_close");
         // bumps
         SetMode("surface"); ok("Surface: bump options hidden with another brush", !_bumpGroup.Visible);
-        Map2.BrushKey = "bumps"; SurfBrushShow(); ok("Surface: bump options show with the Bumps brush (Advanced layout)", Simple || _bumpGroup.Visible);
+        Map2.BrushKey = "bumps"; SurfBrushShow(); ok("Surface: bump options show with the Bumps brush ", _bumpGroup.Visible);
         for (int k = (int)(r.Count * 0.45); k < (int)(r.Count * 0.5); k++) Bmb.Core.Terrain.BumpBrush(D.Map, r.Centre[k].X, r.Centre[k].Z, r.WidthAt[k] / 2, false);
         D.Touched(); Map2.Fit(); G.Refresh(); await pump(60); shot("bumps_2d");
         Map2.BrushKey = "dirt"; SurfBrushShow();
