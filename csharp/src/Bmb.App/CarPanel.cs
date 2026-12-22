@@ -56,7 +56,7 @@ public sealed class CarPanel : Panel
     Button? _orbitBtn;
     // the wheel handles (imported bodies): drag a wheel to set "wheels side to side" / "front to back"
     CarUi.ViewInfo? _viewInfo; List<(double X, double Y, double Z, int Side, int End)> _wheelsAt = new();
-    int _wheelDrag = -1; Point _wheelFrom; double _dTrack, _dWb;
+    int _wheelDrag = -1; Point _wheelFrom; double _dTrack, _dAxle;
     // the body handles: index 100 = move (up / forward), 101 = size
     const int BodyHandle = 100, SizeHandle = 101;
     double[]? _bodyLo, _bodyHi; double _dUp, _dFwd, _kSize = 1;
@@ -149,19 +149,20 @@ public sealed class CarPanel : Panel
         var fBody = Row2(); var fWheels = Row2();
         fBody.Controls.Add(RowTitle("Body"));
         fWheels.Controls.Add(RowTitle("Wheels"));
-        foreach (var (label, key, step) in new[] { ("Size", "size", 0.02), ("Forward", "fwd", 0.03), ("Up", "up", 0.02), ("Front width", "track", 0.02), ("Rear width", "track_r", 0.02), ("Length", "wb", 0.02) })
+        foreach (var (label, key, step) in new[] { ("Size", "size", 0.02), ("Forward", "fwd", 0.03), ("Up", "up", 0.02), ("Front width", "track", 0.02), ("Rear width", "track_r", 0.02), ("Front axle", "axle_f", 0.02), ("Rear axle", "axle_r", 0.02), ("Length", "wb", 0.02) })
         {
             string k = key; double s = step;
             var st = Stepper(label, k, s);
-            (k is "track" or "track_r" or "wb" ? fWheels : fBody).Controls.Add(st);
-            if (k is "track" or "track_r" or "wb") _spacing.Add(st);
+            bool wheel = k is "track" or "track_r" or "wb" or "axle_f" or "axle_r";
+            (wheel ? fWheels : fBody).Controls.Add(st);
+            if (wheel) _spacing.Add(st);
         }
         _turnBtn = Look.Tip(Theme.Btn("↻ Turn 90°", () => Fit("turn", 90)), "Turn the body a quarter round (when it comes in facing the wrong way)");
         var reset = Look.Tip(Theme.Btn("↺ Reset fit", () => Fit(null, 0)), "Back to the automatic fit");
         var fBtns = Row2(); fBtns.Margin = new Padding(72, 2, 0, 0);
         fBtns.Controls.Add(_turnBtn); fBtns.Controls.Add(reset);
         _fitBox.Controls.Add(fBody); _fitBox.Controls.Add(fWheels); _fitBox.Controls.Add(fBtns);
-        _fitBox.Controls.Add(Hint("Or drag in the preview: the wheels (width / length), the dot on top of the body (move), the dot on its nose (size). Right-drag moves the view, the wheel zooms."));
+        _fitBox.Controls.Add(Hint("Or drag in the preview: the wheels (width, and each axle forward / back), the dot on top of the body (move), the dot on its nose (size). Right-drag moves the view, the wheel zooms."));
         model.Controls.Add(_fitBox);
 
         // 1b. your own wheels (.glb): the tyre and the rim ring are yours, the game's materials are kept
@@ -316,7 +317,7 @@ public sealed class CarPanel : Panel
             int fl = FlameAt(e.Location);
             if (fl >= 0 && e.Button == MouseButtons.Left) { _flameDrag = fl; _flameFrom = e.Location; Array.Clear(_flameD); return; }
             int w = WheelAt(e.Location);
-            if (w >= 0 && e.Button == MouseButtons.Left) { _wheelDrag = w; _wheelFrom = e.Location; _dTrack = _dWb = _dUp = _dFwd = 0; _kSize = 1; return; }
+            if (w >= 0 && e.Button == MouseButtons.Left) { _wheelDrag = w; _wheelFrom = e.Location; _dTrack = _dAxle = _dUp = _dFwd = 0; _kSize = 1; return; }
             OrbitStop();
             _dragX = e.X; _dragging = true;
         };
@@ -934,6 +935,7 @@ public sealed class CarPanel : Panel
             _fitVals["size"].Text = "x" + q.Num("size", 1.0).ToString("0.00");
             _fitVals["fwd"].Text = S(q.Num("fwd")); _fitVals["up"].Text = S(q.Num("up"));
             _fitVals["track"].Text = S(CarGlb.Track(q, false)); _fitVals["track_r"].Text = S(CarGlb.Track(q, true)); _fitVals["wb"].Text = S(q.Num("wb"));
+            _fitVals["axle_f"].Text = S(CarGlb.Axle(q, false)); _fitVals["axle_r"].Text = S(CarGlb.Axle(q, true));
             _turnBtn.Text = $"↻ Turn 90°  (now {q.Int("turn")}°)";
             RoomText(c);
         }
@@ -1230,6 +1232,7 @@ public sealed class CarPanel : Panel
     {
         var c = Car();
         var q = c?.Obj("glb_fit") != null ? Share.Copy(c.Obj("glb_fit")!) : new JObj();
+        if (key is "axle_f" or "axle_r") { FitAxle(q, key == "axle_r", d); return; }
         if (key == null) q = new JObj();
         else if (key == "turn") q["turn"] = Py.Mod(q.Int("turn") + d, 360);
         else
@@ -1239,6 +1242,13 @@ public sealed class CarPanel : Panel
             q[key] = Py.RoundN(q.Num(key, key == "size" ? 1.0 : 0.0) + d, 3);
         }
         Set("glb_fit", q);
+    }
+
+    /// one axle forward / back (with any width change from a drag): the fit and the exhaust spots change in one undo step
+    void FitAxle(JObj fit, bool rear, double d)
+    {
+        Edit(c => { CarGlb.MoveAxle(c, fit, rear, d); c["glb_fit"] = fit; });
+        Load2();
     }
 
     void Draw(bool full)
@@ -1607,17 +1617,17 @@ public sealed class CarPanel : Panel
         if (Math.Abs(det) < 1e-3) { a = Math.Abs(ux) + Math.Abs(uy) > Math.Abs(vx) + Math.Abs(vy) ? (dx * ux + dy * uy) / (ux * ux + uy * uy + 1e-9) : 0; b = a == 0 ? (dx * vx + dy * vy) / (vx * vx + vy * vy + 1e-9) : 0; }
         else { a = (dx * vy - dy * vx) / det; b = (ux * dy - uy * dx) / det; }
         // outward from the car's middle = wider; both sides move together, so the whole width changes twice as much
-        _dTrack = Math.Round(2 * a * w.Side, 2); _dWb = Math.Round(2 * b * w.End, 2);
+        _dTrack = Math.Round(2 * a * w.Side, 2); _dAxle = Math.Round(b, 2);      // only this axle moves along the car
         var q = Car()?.Obj("glb_fit");
         _dragRear = w.End < 0;
-        _f.Say($"{(_dragRear ? "Rear" : "Front")} wheels side to side {(q != null ? CarGlb.Track(q, _dragRear) : 0) + _dTrack:+0.00;-0.00;+0.00} m,  front to back {(q?.Num("wb") ?? 0) + _dWb:+0.00;-0.00;+0.00} m  (let go to keep it)");
+        _f.Say($"{(_dragRear ? "Rear" : "Front")} wheels side to side {(q != null ? CarGlb.Track(q, _dragRear) : 0) + _dTrack:+0.00;-0.00;+0.00} m,  forward {CarGlb.Axle(q ?? new JObj(), _dragRear) + _dAxle:+0.00;-0.00;+0.00} m  (let go to keep it)");
         _view.Invalidate();
     }
 
     void WheelDragDone()
     {
         int i = _wheelDrag; _wheelDrag = -1;
-        if (i < 0 || (_dTrack == 0 && _dWb == 0 && _dUp == 0 && _dFwd == 0 && _kSize == 1)) { _view.Invalidate(); return; }
+        if (i < 0 || (_dTrack == 0 && _dAxle == 0 && _dUp == 0 && _dFwd == 0 && _kSize == 1)) { _view.Invalidate(); return; }
         var c = Car();
         var q = c?.Obj("glb_fit") != null ? Share.Copy(c.Obj("glb_fit")!) : new JObj();
         if (i == BodyHandle) { q["up"] = Py.RoundN(q.Num("up") + _dUp, 3); q["fwd"] = Py.RoundN(q.Num("fwd") + _dFwd, 3); }
@@ -1626,9 +1636,13 @@ public sealed class CarPanel : Panel
         {
             if (!q.ContainsKey("track_r")) q["track_r"] = q.Num("track");
             string tk = _dragRear ? "track_r" : "track";
-            q[tk] = Py.RoundN(q.Num(tk) + _dTrack, 3); q["wb"] = Py.RoundN(q.Num("wb") + _dWb, 3);
+            q[tk] = Py.RoundN(q.Num(tk) + _dTrack, 3);
+            double move = _dAxle;
+            _dTrack = _dAxle = 0;
+            FitAxle(q, _dragRear, move);
+            return;
         }
-        _dTrack = _dWb = _dUp = _dFwd = 0; _kSize = 1;
+        _dTrack = _dAxle = _dUp = _dFwd = 0; _kSize = 1;
         Set("glb_fit", q);
     }
 
@@ -1669,11 +1683,12 @@ public sealed class CarPanel : Panel
             using (var ring = new Pen(Color.White, 1.5f)) g.DrawPolygon(ring, dia);
         }
         if (_wheelDrag < 0 || _wheelDrag >= BodyHandle) return;
-        // where the dragged wheel goes, and the other three with it
+        // where the dragged wheel goes, and the other one on its axle with it
         for (int i = 0; i < _wheelsAt.Count; i++)
         {
-            bool same = (_wheelsAt[i].End < 0) == _dragRear;      // only the dragged axle gets wider; the length moves all four
-            var from = WheelPoint(i); var to = WheelPoint(i, same ? _dTrack / 2 : 0, _dWb / 2);
+            bool same = (_wheelsAt[i].End < 0) == _dragRear;      // only the dragged axle gets wider and moves
+            if (!same) continue;
+            var from = WheelPoint(i); var to = WheelPoint(i, _dTrack / 2, _dAxle * _wheelsAt[i].End);
             using var line = new Pen(Color.FromArgb(160, 255, 210, 90), 1.5f) { DashStyle = System.Drawing.Drawing2D.DashStyle.Dash };
             g.DrawLine(line, from, to);
             using var hit = new SolidBrush(Color.FromArgb(230, 255, 210, 90)); g.FillEllipse(hit, to.X - 7, to.Y - 7, 14, 14);

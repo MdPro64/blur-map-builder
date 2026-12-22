@@ -1253,7 +1253,7 @@ The tyres spinning on the spot (burnout, fast start) ||| Шины, крутящ�
 Each one is a .wav of just that sound. Turbo and supercharger sounds are only heard on engines that have them (pick one in the list above); the gear, pop, damage and tyre sounds work on every car. Sounds that play once (blow-off, gear shift, gear crunch, pops) keep your recording's length - keep them short; the others loop, so 1-3 seconds of a steady sound is best. ||| Каждый - .wav только с этим звуком. Звуки турбины и нагнетателя слышны только у моторов, где они есть (выберите такой в списке выше); звуки передач, выстрелов, поломки и шин работают на любой машине. Звуки, играющие один раз (сброс, переключение, хруст передачи, выстрелы), остаются вашей длины - делайте их короткими; остальные повторяются, лучше 1-3 секунды ровного звука.
 Front wheels side to side ||| Передние колёса вбок
 Rear wheels side to side ||| Задние колёса вбок
-{} wheels side to side {} m,  front to back {} m  (let go to keep it) ||| {} колёса вбок {} м,  вперёд-назад {} м  (отпустите, чтобы оставить)
+{} wheels side to side {} m,  forward {} m  (let go to keep it) ||| {} колёса вбок {} м,  вперёд {} м  (отпустите, чтобы оставить)
 Rear ||| Задние
 Front ||| Передние
 The game's {}... ||| Звук игры: {}...
@@ -1397,6 +1397,8 @@ A game car's body, or your own 3D model (.glb) ||| Кузов машины из 
 Wheels (any game car's) ||| Колёса (любой машины из игры)
 Fit the body on the wheels ||| Подгонка кузова к колёсам
 Front width ||| Ширина спереди
+Front axle ||| Передняя ось
+Rear axle ||| Задняя ось
 Rear width ||| Ширина сзади
 Length ||| Длина
 Reset fit ||| Сбросить подгонку
@@ -1414,7 +1416,7 @@ Each one stays inside the class's range; all together inside its point budget ||
 Build + install puts your cars in the game (car select: their class). ||| Сборка + установка добавляет ваши машины в игру (выбор машины: их класс).
 a replaced car keeps the game car's paints (pick them in game) ||| заменённая машина сохраняет краски машины из игры (выбирайте их в игре)
 an imported body keeps its own colours (from its .glb) ||| импортированный кузов сохраняет свои цвета (из его .glb)
-Or drag in the preview: the wheels (width / length), the dot on top of the body (move), the dot on its nose (size). Right-drag moves the view, the wheel zooms. ||| Или перетаскивайте в окне машины: колёса (ширина / длина), точку на крыше (сдвиг), точку на носу (размер). Правая кнопка двигает вид, колесо мыши - масштаб.
+Or drag in the preview: the wheels (width, and each axle forward / back), the dot on top of the body (move), the dot on its nose (size). Right-drag moves the view, the wheel zooms. ||| Или перетаскивайте в окне машины: колёса (ширина и каждая ось вперёд / назад отдельно), точку на крыше (сдвиг), точку на носу (размер). Правая кнопка двигает вид, колесо мыши - масштаб.
 Back to the game car's own body (your imported .glb is not used) ||| Вернуть кузов машины из игры (ваш .glb не используется)
 Turn the body a quarter round (when it comes in facing the wrong way) ||| Повернуть кузов на четверть оборота (если он смотрит не туда)
 Back to the automatic fit ||| Вернуть автоматическую подгонку
