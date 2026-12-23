@@ -204,9 +204,10 @@ public sealed class CarPanel : Panel
         _logoPic.Margin = new Padding(4, 0, 8, 0); _logoPic.BackColor = Theme.Panel2;
         _logoPic.Paint += (_, e) => { if (_logoPic.Image == null) TextRenderer.DrawText(e.Graphics, Lang.T("game logo"), Theme.Small, _logoPic.ClientRectangle, Muted, TextFormatFlags.HorizontalCenter | TextFormatFlags.VerticalCenter); };
         logoRow.Controls.Add(_logoPic);
-        logoRow.Controls.Add(Look.Tip(Theme.Btn("⇩ Import logo (.png)", ImportLogo), "A picture of the maker logo, best a .png with a see-through background. Shown in the garage and car select."));
+        logoRow.Controls.Add(Look.Tip(Theme.Btn("⇩ Import logo (.png)", ImportLogo), "A picture of the maker logo, best a .png with a see-through background, about 512 x 460 (nearly square). Shown in the garage and car select."));
         logoRow.Controls.Add(Look.Tip(Theme.Btn("↺ Game logo", () => { if (Car()?.Truthy("logo") == true) { Set("logo", null); _f.Say("The car shows its maker's game logo again", Theme.Good); } }), "Back to the maker's logo of the body car"));
         logoRow.Controls.Add(_logoNote);
+        logoRow.Controls.Add(new Label { Text = "Best size: 512 x 460 (nearly square), see-through background. Other shapes keep their shape but show smaller.", AutoSize = true, MaximumSize = new Size(360, 0), ForeColor = Muted, Margin = new Padding(8, 6, 0, 0) });
         var iRow = CardRow(lookC);
         iRow.Controls.Add(Col("Menu icon", _icon));
         iRow.Controls.Add(Col("Mini icon (car list)", _mini));
@@ -219,6 +220,7 @@ public sealed class CarPanel : Panel
         var flameRow = CardRow(flameC);
         flameRow.Controls.Add(Look.Tip(Theme.Btn("+ Pipe", () => FlamePipes(1)), "One more exhaust pipe"));
         flameRow.Controls.Add(Look.Tip(Theme.Btn("− Pipe", () => FlamePipes(-1)), "One exhaust pipe less"));
+        flameRow.Controls.Add(Look.Tip(Theme.Btn("✖ No flames", () => { if (Car() != null) SaveFlames(new()); }), "No exhaust flames at all, for an electric car"));
         flameRow.Controls.Add(Look.Tip(Theme.Btn("↺ Game spots", () => { Set("exhaust", null); }), "Back to where the game car's pipes are"));
         flameRow.Controls.Add(_flameNote);
 
@@ -988,11 +990,11 @@ public sealed class CarPanel : Panel
         try
         {
             string glb = GlbPath(c);
-            var (p, t) = CarUi.Need(glb); var (v, _) = CarUi.Room(CarGlb.Container);
+            var (p, t) = CarUi.Need(glb); var (v, _) = CarUi.Room(CarGlb.Container); var max = CarUi.Limit(CarGlb.Container);
             if (CarUi.Fits(CarGlb.Container, glb)) { _roomLabel.Text = $"✔ The body fits ({p} of {v} points of room used)."; _roomLabel.ForeColor = Theme.Good; }
             else
             {
-                _roomLabel.Text = $"⚠ The body model has room for only {100 * v / Math.Max(p, 1)}% of this body ({v} of {p} points): in game parts of it will be MISSING. Make the .glb smaller (Blender: Decimate) - to about {(int)(t * (double)v / Math.Max(p, 1) * 0.95)} triangles.";
+                _roomLabel.Text = $"⚠ This body may be too big for the car model: {p} points and {t} triangles, the safe limit is {max.P} points and {max.T} triangles. Parts of it could be MISSING in game. Make the .glb smaller (Blender: Decimate) - to about {CarUi.TrisTarget(CarGlb.Container, glb)} triangles.";
                 _roomLabel.ForeColor = ColorTranslator.FromHtml("#ffb020");
             }
         }
@@ -1247,10 +1249,10 @@ public sealed class CarPanel : Panel
         try { n = CarModel.ReadGlbBody(path).Tri.Length / 9; }
         catch (Exception e) when (e is not OutOfMemoryException) { _f.Say("This .glb can't be used: " + e.Message); return; }
         // the real room check (the body car's model), not a fixed number: warn only when it does not fit
-        bool fits = true; int p = 0, v = 0, max = 0;
-        try { fits = CarUi.Fits(CarGlb.Container, path); p = CarUi.Need(path).P; v = CarUi.Room(CarGlb.Container).V; max = CarUi.GlbMaxTris; }
+        bool fits = true; int p = 0, t = 0, target = 0; (int P, int T) max = default;
+        try { fits = CarUi.Fits(CarGlb.Container, path); (p, t) = CarUi.Need(path); max = CarUi.Limit(CarGlb.Container); target = CarUi.TrisTarget(CarGlb.Container, path); }
         catch (Exception e) when (e is not OutOfMemoryException) { }
-        if (!fits && _f.Msg("Car body", $"This body is too big for the car model: it has {n} triangles and needs {p} points, the model has room for {v} points (about {max} triangles).\n\nThe parts that don't fit would be missing in the game (holes).\n\nMake it smaller in your 3D program first (Blender: Decimate modifier), or import it anyway?", MessageBoxButtons.YesNo) != DialogResult.Yes) return;
+        if (!fits && _f.Msg("Car body", $"This body may be too big for the car model: it has {t} triangles and needs {p} points, the safe limit is {max.T} triangles and {max.P} points.\n\nSome parts could be missing in the game (holes).\n\nMake it smaller in your 3D program first (Blender: Decimate modifier, to about {target} triangles), or import it anyway?", MessageBoxButtons.YesNo) != DialogResult.Yes) return;
         string folder = Path.Combine(Paths.Tracks, "cars");
         Directory.CreateDirectory(folder);
         string name = Path.GetFileName(path), dst = Path.Combine(folder, name);
@@ -1374,7 +1376,7 @@ public sealed class CarPanel : Panel
         if (c == null) { _flames = new(); return; }
         _flames = CarExhaust.Points(c);
         bool own = c.Truthy("exhaust");
-        _flameNote.Text = _flames.Count == 0 ? "(this car has none)" : $"{_flames.Count} of at most {CarExhaust.Max(c)} pipe(s), {(own ? "your spots" : "the game car's spots")} - drag the fire dots in the preview";
+        _flameNote.Text = _flames.Count == 0 ? (own ? "No exhaust flames" : "(this car has none)") : $"{_flames.Count} of at most {CarExhaust.MaxPipes} pipe(s), {(own ? "your spots" : "the game car's spots")} - drag the fire dots in the preview";
         _flameNote.ForeColor = own ? Theme.Good : Theme.Text;
         _view.Invalidate();
     }
@@ -1441,20 +1443,37 @@ public sealed class CarPanel : Panel
 
     void SaveFlames(List<double[]> pts) => Set("exhaust", pts.Select(p => (object?)p.Select(v => (object?)Py.RoundN(v, 3)).ToList()).ToList());
 
-    /// one pipe more (the twin of the last one on the other side, or next to it) or less (never none)
+    /// one pipe more (the twin of the last one on the other side, or next to it) or less, from none to MaxPipes
     void FlamePipes(int d)
     {
-        if (Car() == null || _flames.Count == 0) { _f.Say("This car has no exhaust flames", Theme.Warn); return; }
+        var c = Car();
+        if (c == null) return;
         var pts = _flames.Select(p => (double[])p.Clone()).ToList();
-        if (d < 0) { if (pts.Count <= 1) { _f.Say("A car needs at least one pipe", Theme.Warn); return; } pts.RemoveAt(pts.Count - 1); }
+        if (d < 0)
+        {
+            if (pts.Count == 0) { _f.Say("This car has no exhaust flames", Theme.Warn); return; }
+            pts.RemoveAt(pts.Count - 1);
+        }
+        else if (pts.Count >= CarExhaust.MaxPipes) { _f.Say("8 pipes is the most", Theme.Warn); return; }
+        else if (pts.Count == 0)
+        {
+            // the first pipe again: where the game car has its first one
+            var game = CarExhaust.Game(c.Truthy("replace") ? c.Str("replace")! : c.Str("base")!);
+            if (game.Count == 0) { _f.Say("This car has no exhaust flames", Theme.Warn); return; }
+            pts.Add((double[])game[0].Clone());
+        }
         else
         {
-            int max = CarExhaust.Max(Car()!);
-            if (pts.Count >= max) { _f.Say(Car()!.Truthy("replace") ? $"The car it replaces has {max} pipe(s) - that is the most" : "A new car has at most 2 pipes", Theme.Warn); return; }
             var l = pts[^1];
-            var twin = new[] { -l[0], l[1], l[2] };
-            bool taken = pts.Any(p => Math.Abs(p[0] - twin[0]) < 0.05 && Math.Abs(p[1] - twin[1]) < 0.05 && Math.Abs(p[2] - twin[2]) < 0.05);
-            pts.Add(taken ? new[] { l[0] + (l[0] >= 0 ? 0.1 : -0.1), l[1], l[2] } : twin);
+            bool Taken(double[] q) => pts.Any(p => Math.Abs(p[0] - q[0]) < 0.05 && Math.Abs(p[1] - q[1]) < 0.05 && Math.Abs(p[2] - q[2]) < 0.05);
+            var next = new[] { -l[0], l[1], l[2] };
+            if (Taken(next))
+            {
+                next = (double[])l.Clone();
+                double step = l[0] >= 0 ? 0.1 : -0.1;
+                do next[0] += step; while (Taken(next));
+            }
+            pts.Add(next);
         }
         SaveFlames(pts);
     }

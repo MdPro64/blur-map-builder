@@ -310,7 +310,7 @@ class CarPanel(tk.Frame):
             return {"text": "⚠ Class %s's body car (%s) has room for only %d%% of this body (%d of %d points): in "
                             "game parts of it will be MISSING. Make the .glb smaller (Blender: Decimate) - to about %d "
                             "triangles." % (cd.CLASSES[c["class"]], c["base"].replace("_", " "), 100 * v // max(p, 1),
-                                            v, p, int(t * v / max(p, 1) * 0.95)), "fg": "#ffb020"}
+                                            v, p, int(0.98 * t * min(v / (1.1 * p), car_glb.room(c["base"])[1] / (2.3 * t)))), "fg": "#ffb020"}
         except Exception as e:                           # noqa: BLE001 - not important enough to stop the tab
             return {"text": "(room check failed: %s)" % e, "fg": T.MUTED}
 

@@ -1620,7 +1620,8 @@ public static class CarExhaust
     {
         var db = new Db(amaxD);
         var (fOff, pos) = Offsets(db, obj);
-        if (pos < 0 || pts.Count == 0) throw new InvalidDataException("this car has no exhaust flames to move");
+        if (pos < 0 && pts.Count == 0) return amaxD;             // no flames asked for, none there
+        if (pos < 0) throw new InvalidDataException("this car has no exhaust flames to move");
         return KslfWrite.EditObject(amaxD, obj, c =>
         {
             int a = c.Blocks[0] + fOff;
@@ -1652,28 +1653,28 @@ public static class CarExhaust
         return db.Cars().Where(c => starts.Any(c.Key.StartsWith)).Select(c => $"{c.Key}: " + string.Join("  ", Read(db, c.Value).Select(p => $"({p[0]:0.000}, {p[1]:0.000}, {p[2]:0.000})"))).ToList();
     }
 
-    /// how many pipes a car may have: a replacer as many as the game car it replaces, a new car 2
-    public static int Max(JObj car) => car.Truthy("replace") ? Math.Max(1, Game(car.Str("replace")!).Count) : 2;
+    /// how many pipes a car may have (none is fine too: an electric car)
+    public const int MaxPipes = 8;
 
     /// where this car's flames come out: its own spots, else the game car's (the replaced car, else the body car); never more than Max
     public static List<double[]> Points(JObj car)
     {
         var p = Of(car) ?? Game(car.Truthy("replace") ? car.Str("replace")! : car.Str("base")!);
-        return p.Take(Max(car)).ToList();
+        return p.Take(MaxPipes).ToList();
     }
 
     /// the points to write in the build, or null to leave the record's own (no own spots and not more than Max of them)
-    public static List<double[]>? ToWrite(JObj car, int gameCount) => Of(car) != null || gameCount > Max(car) ? Points(car) : null;
+    public static List<double[]>? ToWrite(JObj car, int gameCount) => Of(car) != null || gameCount > MaxPipes ? Points(car) : null;
 
-    /// the points a car's JSON asks for (null = the game's)
+    /// the points a car's JSON asks for (null = the game's, an empty list = no flames)
     public static List<double[]>? Of(JObj car)
     {
         var arr = car.Arr("exhaust");
-        if (arr == null || arr.Count == 0) return null;
+        if (arr == null) return null;
         var o = new List<double[]>();
         foreach (var p in arr)
             if (p is List<object?> l && l.Count >= 3) o.Add(new[] { Convert.ToDouble(l[0]), Convert.ToDouble(l[1]), Convert.ToDouble(l[2]) });
-        return o.Count > 0 ? o : null;
+        return o.Count > 0 || arr.Count == 0 ? o : null;
     }
 }
 
@@ -1687,7 +1688,11 @@ public static class CarLogo
     public static string FilePath(string file) => Path.Combine(Paths.Tracks, "cars", Folder, file);
     public static string TexName(int car) => $"man_bmb_{car}";
 
-    /// the picture fitted (whole, centred, see-through around it) into w x h, as RGBA bytes
+    /// the menus draw the 2:1 logo picture in a nearly square space, so it is made this much wider to come out right
+    /// (measured in game at 1366 x 768: a round logo showed about 1.8 times as tall as wide)
+    const double Widen = 1.8;
+
+    /// the picture fitted (whole, centred, see-through around it) into w x h, widened by Widen, as RGBA bytes
     public static byte[] Rgba(string path, int w, int h)
     {
         using var src = new Bitmap(path);
@@ -1697,8 +1702,8 @@ public static class CarLogo
             g.Clear(Color.Transparent);
             g.InterpolationMode = System.Drawing.Drawing2D.InterpolationMode.HighQualityBicubic;
             g.PixelOffsetMode = System.Drawing.Drawing2D.PixelOffsetMode.HighQuality;
-            double k = Math.Min((double)w / src.Width, (double)h / src.Height);
-            int dw = Math.Max(1, (int)Math.Round(src.Width * k)), dh = Math.Max(1, (int)Math.Round(src.Height * k));
+            double k = Math.Min(w / (src.Width * Widen), (double)h / src.Height);
+            int dw = Math.Max(1, (int)Math.Round(src.Width * Widen * k)), dh = Math.Max(1, (int)Math.Round(src.Height * k));
             g.DrawImage(src, (w - dw) / 2, (h - dh) / 2, dw, dh);
         }
         var o = new byte[w * h * 4];
@@ -2278,7 +2283,7 @@ public static partial class CarBuild
                 if (WheelFaces.For(car) != null)
                     foreach (var (other, oi) in new Db(amaxD).Cars().Where(q => q.Value != ti && TryWheelFile(amaxNow, q.Key).Equals(TryWheelFile(amaxNow, target), StringComparison.OrdinalIgnoreCase)).ToList())
                         amaxD = KslfWrite.EditObject(amaxD, oi, ctx => { foreach (var f in new[] { "wheelScaleFront", "wheelScaleRear", "wheelDepthFront", "wheelDepthRear" }) amaxNow.Set(ctx.Data, ctx.Blocks[0], vt, f, sets[f]); });
-                if (CarExhaust.ToWrite(car, CarExhaust.Game(target).Count) is { Count: > 0 } exR)
+                if (CarExhaust.ToWrite(car, CarExhaust.Game(target).Count) is { } exR)
                 {
                     try { amaxD = CarExhaust.Write(amaxD, new Db(amaxD).Cars()[target], exR); log($"   own exhaust flames: {exR.Count} pipe(s)"); }
                     catch (Exception e) when (e is InvalidDataException or InvalidOperationException or KeyNotFoundException) { log($"   exhaust flames not moved ({e.Message})"); }
@@ -2298,7 +2303,7 @@ public static partial class CarBuild
                 data.Put(a0 + 4, 1u);
             });
             added.Add(carUid);
-            if (CarExhaust.ToWrite(car, CarExhaust.Game(bas).Count) is { Count: > 0 } ex)
+            if (CarExhaust.ToWrite(car, CarExhaust.Game(bas).Count) is { } ex)
             {
                 try { amaxD = CarExhaust.Write(amaxD, new Db(amaxD).ObjOfUid(carUid), ex); log($"   own exhaust flames: {ex.Count} pipe(s)"); }
                 catch (Exception e) when (e is InvalidDataException or InvalidOperationException or KeyNotFoundException) { log($"   exhaust flames not moved ({e.Message})"); }

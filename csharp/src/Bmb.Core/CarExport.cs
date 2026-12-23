@@ -9,7 +9,7 @@ using System.Text;
 
 namespace Bmb.Core;
 
-public static class CarExport
+public static partial class CarExport
 {
     // the parts, their names in the file and their look (colour linear-ish RGBA, metal, rough, glow)
     enum Part { Body, Paint, Glass, HeadLamp, RedLamp, AmberLamp, LampGlass, Tyre, Rim, Disc, Caliper, Trim }
@@ -227,6 +227,22 @@ public static class CarExport
             if (l < 1e-12f) { nr[3 * i] = 0; nr[3 * i + 1] = 1; nr[3 * i + 2] = 0; } else { nr[3 * i] /= l; nr[3 * i + 1] /= l; nr[3 * i + 2] /= l; }
         }
         p.N = nr.ToList();
+    }
+
+    /// one of the user's own cars as .glb bytes (see CarExportCustom)
+    public static byte[] Custom(JObj car)
+    {
+        var body = car.Truthy("body_glb") ? CarModel.ReadGlbBody(Path.Combine(Paths.Tracks, "cars", car.Str("body_glb")!)) : null;
+        var c = ColorTranslator.FromHtml((string)car.Arr("paint")![0]!);
+        var layers = CarExportCustom.Layers(CarUi.CarParts(car), new[] { c.R, c.G, c.B }, body, CarModel.ClearGlass(car));
+        byte[]? png = null;
+        if (body?.Image is { } im)
+        {
+            var rgba = new Rgba(im.W, im.H);
+            for (int i = 0; i < im.W * im.H; i++) { for (int q = 0; q < 3; q++) rgba.Px[4 * i + q] = im.Px[3 * i + q]; rgba.Px[4 * i + 3] = 255; }
+            png = Png(rgba);
+        }
+        return CarExportCustom.Write(layers, png);
     }
 
     static byte[] Png(Rgba img)
