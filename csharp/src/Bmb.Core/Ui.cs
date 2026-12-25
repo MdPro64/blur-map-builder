@@ -184,6 +184,14 @@ public static class CarUi
     }
 
     public static bool Fits(string bas, string glb) { var (v, i) = Room(bas); var (p, t) = Need(glb); return v >= 1.1 * p && i >= 2.3 * t; }
+    /// the most points and triangles that pass Fits for this body car
+    public static (int P, int T) Limit(string bas) { var (v, i) = Room(bas); return ((int)(v / 1.1), (int)(i / 2.3)); }
+    /// the triangle count to decimate this .glb to: inside both limits, with 2% to spare (points shrink about as triangles do)
+    public static int TrisTarget(string bas, string glb)
+    {
+        var (v, i) = Room(bas); var (p, t) = Need(glb);
+        return (int)(0.98 * t * Math.Min(v / (1.1 * p), i / (2.3 * t)) / 100) * 100;
+    }
     /// about how many triangles an imported body can have (the room in the body car's model; a body with many sharp edges
     /// or UV seams needs more points, so Fits is the real check)
     public static int GlbMaxTris { get { var (v, i) = Room(CarGlb.Container); return (int)(Math.Min(v / 1.1, i / 2.3) / 100) * 100; } }

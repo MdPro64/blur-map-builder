@@ -1196,7 +1196,7 @@ Class {} ||| Класс {}
 Save the game car's model ||| Сохранить модель машины из игры
 Saving {}... ||| Сохранение {}...
 Cannot save the car: {} ||| Не удалось сохранить машину: {}
-Saved {} - open it in Blender. To use it as a body, make it smaller (Decimate) to about {} triangles, then Import body. ||| Сохранено: {} - откройте в Blender. Чтобы использовать как кузов, уменьшите (Decimate) примерно до {} треугольников, затем Import body.
+Saved {} - open it in Blender. To use it as a body, delete the tyres and rims first. ||| Сохранено: {} - откройте в Blender. Чтобы использовать как кузов, сначала удалите шины и диски.
 MY OWN OTHER SOUNDS ||| МОИ ДРУГИЕ ЗВУКИ
 Supercharger whine ||| Вой нагнетателя
 Turbo spool ||| Раскрутка турбины
@@ -2075,3 +2075,15 @@ More room is on: a full map may lag in the game - Ctrl+Z undoes ||| «Больш
 More objects and finer hills than the safe limits. Small models of your own that stand close together (trees, bushes) are joined at the build, which helps, but a full map can still lag in the game. If it lags, untick this or use fewer objects ||| Больше объектов и более точные холмы, чем в безопасных пределах. Ваши маленькие модели, стоящие рядом (деревья, кусты), при сборке объединяются, это помогает, но заполненная карта всё равно может тормозить. Если тормозит, снимите галочку или уменьшите число объектов
 ℹ front and rear wheels are different files: the rims show one plain colour. Use one .glb for all four wheels to see its pictures ||| ℹ у передних и задних колёс разные файлы: диски одного цвета. Возьмите один .glb для всех четырёх колёс, чтобы видеть его картинки
 ℹ the rim has too many triangles to show its pictures: it shows one plain colour. Make it smaller in Blender - Decimate ||| ℹ в диске слишком много треугольников для картинок: он будет одного цвета. Упростите его в Blender - Decimate
+This body may be too big for the car model: it has {} triangles and needs {} points, the safe limit is {} triangles and {} points.\n\nSome parts could be missing in the game (holes).\n\nMake it smaller in your 3D program first (Blender: Decimate modifier, to about {} triangles), or import it anyway? ||| Этот кузов может быть слишком большим для модели машины: в нём {} треугольников и нужно {} точек, безопасный предел: {} треугольников и {} точек.\n\nЧасть деталей может отсутствовать в игре (дыры).\n\nСначала уменьшите его в 3D-программе (Blender: модификатор Decimate, примерно до {} треугольников) или всё равно импортировать?
+⚠ This body may be too big for the car model: {} points and {} triangles, the safe limit is {} points and {} triangles. Parts of it could be MISSING in game. Make the .glb smaller (Blender: Decimate) - to about {} triangles. ||| ⚠ Кузов может быть слишком большим для модели машины: {} точек и {} треугольников, безопасный предел: {} точек и {} треугольников. Части кузова могут ОТСУТСТВОВАТЬ в игре. Уменьшите .glb (Blender: Decimate) примерно до {} треугольников.
+⇧ Export as .glb... ||| ⇧ Экспорт в .glb...
+Save the car as you see it - its body on its wheels - as a .glb for Blender and other 3D programs. It can't be imported back here as a car ||| Сохранить машину, как она выглядит (кузов на колёсах), в .glb для Blender и других 3D-программ. Как машину обратно сюда её не импортировать
+Save your car ||| Сохранить вашу машину
+Saving your car... ||| Сохранение машины...
+Saved {} - open it in Blender. To use it as a body, delete the tyres and rims first. ||| Сохранено: {} - откройте в Blender. Чтобы использовать как кузов, сначала удалите шины и диски.
+A picture of the maker logo, best a .png with a see-through background, about 512 x 460 (nearly square). Shown in the garage and car select. ||| Картинка логотипа марки, лучше .png с прозрачным фоном, примерно 512 x 460 (почти квадрат). Видна в гараже и при выборе машины.
+Best size: 512 x 460 (nearly square), see-through background. Other shapes keep their shape but show smaller. ||| Лучший размер: 512 x 460 (почти квадрат), прозрачный фон. Другие формы сохраняются, но выглядят меньше.
+✖ No flames ||| ✖ Без огня
+No exhaust flames at all, for an electric car ||| Никакого огня из выхлопа, для электромобиля
+No exhaust flames ||| Без огня из выхлопа

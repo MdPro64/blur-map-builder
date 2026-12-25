@@ -45,6 +45,7 @@ public sealed class SharePanel : Panel
         r2.Controls.Add(_car);
         r2.Controls.Add(Theme.Btn("⇧ Export car...", ExportCar, Theme.Orange));
         r2.Controls.Add(Theme.Btn("⇩ Import car...", ImportCar));
+        r2.Controls.Add(Look.Tip(Theme.Btn("⇧ Export as .glb...", ExportGlb), "Save the car as you see it - its body on its wheels - as a .glb for Blender and other 3D programs. It can't be imported back here as a car"));
         col.Controls.Add(r2);
 
         // skins
@@ -108,6 +109,25 @@ public sealed class SharePanel : Panel
             _f.Say($"Exported {c.Str("name")} with {n} file(s) to {path}" + (missing.Count > 0 ? $" - MISSING here (not packed): {string.Join(", ", missing)}" : ""), missing.Count > 0 ? Theme.Warn : Theme.Good);
         }
         catch (Exception e) when (e is IOException or UnauthorizedAccessException) { _f.Say("Could not export: " + e.Message, Theme.Bad); }
+    }
+
+    void ExportGlb()
+    {
+        var cars = Cars();
+        if (cars.Count == 0 || _car.SelectedIndex < 0 || _car.SelectedIndex >= cars.Count) { _f.Say("Make a custom car first (Custom car tab)", Theme.Warn); return; }
+        var car = Share.Copy(cars[_car.SelectedIndex]);
+        string? path = _f.SaveAs("Save your car", "glTF binary|*.glb", Packs.Plain(car.Str("name") ?? "car") + ".glb");
+        if (path == null) return;
+        _f.Say("Saving your car...");
+        Task.Run(() =>
+        {
+            try { File.WriteAllBytes(path, CarExport.Custom(car)); return (string?)null; }
+            catch (Exception e) when (e is not OutOfMemoryException) { return e.Message; }
+        }).ContinueWith(t =>
+        {
+            if (t.Result != null) _f.Say("Cannot save the car: " + t.Result, Theme.Bad);
+            else _f.Say($"Saved {Path.GetFileName(path)} - open it in Blender. To use it as a body, delete the tyres and rims first.", Theme.Good);
+        }, TaskScheduler.FromCurrentSynchronizationContext());
     }
 
     void ImportCar()
