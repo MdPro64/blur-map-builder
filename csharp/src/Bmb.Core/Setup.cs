@@ -41,7 +41,8 @@ public static class Setup
     {
         if (!File.Exists(BlurExe)) throw new SetupProblem($"Blur.exe was not found in {Paths.Game}.\nPut this program into your Blur folder (next to Blur.exe) and start it from there.");
         foreach (var need in new[] { Path.Combine(Paths.Cache, "gamedata.pak"), Path.Combine(Paths.Cache, "root.pak"), Path.Combine(Paths.Levels, "showroom", "level.levelrender") })
-            if (!File.Exists(need)) throw new SetupProblem("A game file is missing: " + need);
+            // (gamedata.pak may be set aside by the Music tab's "song names in normal Blur")
+            if (!File.Exists(need) && !File.Exists(need + Music.OffExt)) throw new SetupProblem("A game file is missing: " + need);
         var d = File.ReadAllBytes(BlurExe);
         foreach (var (off, old, _) in ExePatches)
             if (off + old.Length > d.Length || !d.AsSpan(off, old.Length).SequenceEqual(old))
@@ -59,6 +60,7 @@ public static class Setup
         {
             if (File.Exists(dst)) continue;
             string src = Path.Combine(Paths.Cache, name);
+            if (!File.Exists(src) && File.Exists(src + Music.OffExt)) src += Music.OffExt;
             if (!IsOriginal(src)) throw new SetupProblem($"cache\\{name} is not the game's original (an older map build is installed in it).\nPut the original back (verify the game files in Steam / reinstall), then start again.");
             log($"copying the original cache\\{name} ({new FileInfo(src).Length >> 20} MB) ...");
             File.Copy(src, dst + ".part", true);

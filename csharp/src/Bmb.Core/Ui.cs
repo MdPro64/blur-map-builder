@@ -1311,16 +1311,19 @@ public static class Play
 {
     public static string QuickstartTarget => Path.Combine(Paths.Game, "amax", "plugins", "quickstart", "target.lua");
     public static string RebornExe => Path.Combine(Paths.Game, "Blur REBORN.exe");
+    /// the game's own exe: normal Blur (its own packs in cache\, online with everyone)
+    public static string NormalExe => Path.Combine(Paths.Game, "Blur.exe");
 
     static int Signed32(long v) => unchecked((int)(uint)(v & 0xFFFFFFFF));
     static string LuaList(IEnumerable<string?> items) => "{" + string.Join(", ", items.Where(s => !string.IsNullOrEmpty(s)).Select(s => "\"" + s!.Replace("\\", "\\\\").Replace("\"", "\\\"") + "\"")) + "}";
 
     /// the Amax QuickStart plugin's target: custom LAN races start on this map. Returns an error text or null
     static string FastFile => Path.Combine(Paths.Data, "play.json");
-    /// fast start: the QuickStart plugin skips the logo movies, the attract movie and "press start" (on by default)
+    /// fast start: the QuickStart plugin skips the logo movies, the attract movie and "press start". OFF for now, still under work
+    /// (2026-12-26: AMAX loads the plugins after the movies, and the start was not faster in the user's timing); the Play window has no box
     public static bool Fast
     {
-        get { try { var o = (JObj)Json.Load(FastFile)!; return !o.ContainsKey("fast") || o.Truthy("fast"); } catch (Exception) { return true; } }
+        get => false;
         set { try { Directory.CreateDirectory(Paths.Data); File.WriteAllText(FastFile, Json.Dumps(new JObj { ["fast"] = value }, -1)); } catch (IOException) { } }
     }
 

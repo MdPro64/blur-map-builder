@@ -810,3 +810,59 @@ beta labels (Animation, Sounds, Particles, Custom wheels); dark scroll bar in dr
   1500 x 880 (found by the robot). Saved arrangements stay as they are. The robot's old fold-arrow checks are now F4 (hide / show windows) checks.
 - 2.9.0 released 2026-12-22 (publish_v290). Full robot English and Russian: 251/252 (Auto bumps, failing since 11-17). Own placed sounds are still not
   confirmed in game.
+- 2026-12-23 MUSIC tab (GAME > ♫ Music), first slice = race playlists. Ported to C# from Blur Music Modder 1.5.1 (Glowchaos98, MIT;
+  its bundled backend "blur-re-main" make_music.py/blurbaf.py: no licence header of its own, credited "Blur modding community").
+  Reference copies OUTSIDE the repo: E:\blur - bak\_ext\ (never commit/publish). Bmb.Core/Music.cs: playlists = folders in
+  maps\music\, settings maps\music\music.json {playlists, originals}. Songs read by Media Foundation (Mp3.ReadAll, no ffmpeg),
+  windowed-sinc to 48 kHz, BS.1770 loudness to -9 LUFS, look-ahead limiter 0.89, stereo ADPCM via OwnSound.EncodeVag (frames
+  interleaved per channel), cache work\music_cache\. Controller: Jboa + AddTrack/Playlist (groups <= 32)/PlayTargets check, into
+  the root pack (Build.cs). Bank: work\ingamemusic.baf (+.key); Music.Install (Dialogs install + CLI install, BEFORE the paks)
+  patches cache\root_streaming.pak from base\root_streaming.pak.original (copied once; stored mode, Pak.ReplaceFiles stored:)
+  only when the key changes; music off = original copied back. finalsubmix.dat untouched (as the modder's packed mode).
+  Guards: controller play script must be the game's (23 songs), bank 24 waves, < 2 GB. Tests: dry build 2 and 42 songs
+  (65 = 21+22+22 groups), decoded back corr 1.0, pak patch on scratch\musicgame copy byte-checked, off = identical original;
+  robot BMB_ONLY=music (BMB_TEST_SONGS) 7 PASS; v1tour 32 PASS. CLI: music-install GAME MAPS WORK. NOT game-tested yet.
+  Later: menu music, start-screen/loading clips, .blurmusic import/export, the effects option (finalsubmix).
+  Fixes after review: unreadable songs are left out (logged; the bank .key file lists them so the reuse path matches), .ogg
+  dropped (Windows can't read it), Install re-patches when the pak's bank size differs from the build's (Steam check put the
+  original back). Tested: a real .mp3 + a broken file, Steam-restore simulation. THIRD_PARTY_NOTICES.txt = Blur Music Modder's
+  MIT licence: must ship with any release (check the release packaging). Python-vs-C# controller byte compare NOT done (would
+  need running their Python: ask the user first).
+- 2026-12-23: Build + install window: 5th card Music (Music.Changed/HasInstalled from base\music_installed_state.txt; off = BuildOptions.Music false: the last install's controller (base\music_controller.installed.dat) goes in again, the bank is not touched). --pick-look picture checked; robot music 7 PASS.
+- 2026-12-24 MUSIC switched to Blur Music Pack 1.2.2 (Ov3r-MAG1STR4L, used with permission); the old Blur Music Modder parts are
+  gone (credit, notice, the old random-groups playlist code, _ext copies). Music.cs now: looping shuffle (new order per build, random
+  start per session), the plugin's graph hooks (MusicType p+2 position start, 1000+p forced start, managed song ends), effects
+  on/partial/off (finalsubmix + finalperksubmix), banner titles in hud.loc (TitleHash0 0x0B1E1000; ID3 tags or file name), the
+  next-track sound (ingameui.baf HUD_MotorMashCount = race_fail_fill 1.7 s), assets/musicctl.lua (TRACKS filled) installed into
+  amax\plugins\musicctl + plugins.lua line, taken out again when no playlist is ticked. Build: Music.Make runs before the gamedata
+  pack (work\music_out\), RootFiles/HudTexts read it; install keeps a copy in base\music_installed\ (Music card unticked = that copy).
+  Checked: with a fixed order (BMB_MUSIC_ORDER) the controller, finalsubmix and finalperksubmix are byte-identical to the pack's
+  own Python output in all 3 modes; ingameui.baf layout identical; plugin text identical (one length 85.7 vs 85.8 s); install on a
+  scratch game copy adds the plugin, music off removes it and restores root_streaming.pak. NOT game-tested. Open: the user's
+  earlier "no music at all" with the old build is unexplained (our old controller was byte-identical to the Python one too).
+  Later the same day: song lengths come from the bank's own wave table (a reused bank too, no 0 s tracks); normal Blur's
+  cache\root.pak gets the same 4 music root files (Skins.InstallNormal, from base\music_installed\), because the plugin in the
+  shared amax\plugins would drive normal Blur's untouched controller otherwise (normal Blur: no banner titles, its hud.loc is in
+  the signed gamedata.pak). Without Make in the process, RootFiles/HudTexts read base\music_installed\. TODO before the push:
+  the BMB_ONLY=music robot test still checks the old random-groups build (work\music_controller.dat): update it.
+
+## 2026-12-26 - music confirmed in game, normal Blur song names, pull request 2, Fast start off
+- Race music WORKS in game (REBORN + normal Blur). The "no music at all" before was the game's own Audio option
+  "Licensed Soundtrack" = Off (that row is music_type; Off = no race music). Next-track key: the plugin also takes the number
+  pad's 9 / 0 (CMN_KEYS_NUMPAD_9 / _0; the user pressed those) and logs the key names + refused skips (2 lines marked
+  "Blur Map Builder" in assets/musicctl.lua; THIRD_PARTY_NOTICES says so). User confirmed: it skips.
+- Normal Blur song names (Music tab tick, opt-in): normal Blur.exe has the pak signature check ON, so hud.loc can't change in
+  cache\gamedata.pak; Music.InstallNormalNames unpacks base\gamedata.pak.original into <game>\gamedata\ (only hud.loc gets the
+  titles, a made_by_blur_map_builder.txt mark) and renames cache\gamedata.pak/.sig *.bmb_off (Blur Music Pack's way); untick or
+  no music = pak back first, then the folder removed; another mod's loose gamedata / .pak.off / Blur_Music_backup = left alone.
+  Setup accepts the .bmb_off pak. Hand test confirmed by the user (names show, REBORN fine) before the code was written.
+- Play window: Start Blur REBORN / Start normal Blur buttons; no "Not now"; no Fast start box (Play.Fast = false). Fast start
+  findings: AMAX loads the plugins only at the Press Start screen (after both movies), and retail PC's StartScreen goes on only
+  for MenuNext (Enter), never ButtonStart (quickstart.lua now sends MenuNext every 15 frames); the start was still ~18 s, so it
+  is off for now. Game tweaks "Skip the two start-up movies" greyed out "still under work" (SkipIntro = false: the start took
+  16 s without the movies, 10 s with them + Enter; 1-frame .bik copies made no difference).
+- Music tab: a play button per song (MCI, owner-drawn list), the normal Blur heading + tick, the orange "where" line removed.
+- Pull request 2 (GameBreaker20XX, car-tool-fixes) applied to this folder (+ map_builder\car\car_tab.py): real safe car body
+  limits in the size message, Share > Export as .glb, logos widened 1.8x, 0-8 exhaust pipes + No flames, ru lines merged by
+  hand; our fix: the No flames note. User game-tested: all good. Merge it on GitHub first at the push (author credit).
+- Robot: BMB_ONLY=music now also checks the effects radios and the normal Blur tick.

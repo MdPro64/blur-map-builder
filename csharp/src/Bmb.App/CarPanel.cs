@@ -1375,7 +1375,7 @@ public sealed class CarPanel : Panel
         var c = Car();
         if (c == null) { _flames = new(); return; }
         _flames = CarExhaust.Points(c);
-        bool own = c.Truthy("exhaust");
+        bool own = c.Arr("exhaust") != null;          // an empty list = "No flames" (own too)
         _flameNote.Text = _flames.Count == 0 ? (own ? "No exhaust flames" : "(this car has none)") : $"{_flames.Count} of at most {CarExhaust.MaxPipes} pipe(s), {(own ? "your spots" : "the game car's spots")} - drag the fire dots in the preview";
         _flameNote.ForeColor = own ? Theme.Good : Theme.Text;
         _view.Invalidate();

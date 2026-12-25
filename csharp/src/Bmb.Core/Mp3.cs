@@ -6,8 +6,17 @@ namespace Bmb.Core;
 
 public static class Mp3
 {
-    /// the file's sound as mono floats (-1..1) and its sample rate
+    /// the file's sound as mono floats (-1..1) and its sample rate (the first minute: plenty for a car sound)
     public static (float[] Mono, int Rate) Read(string path)
+    {
+        var (x, ch, rate) = ReadAll(path, 60);
+        var mono = new float[x.Length / ch];
+        for (int i = 0; i < mono.Length; i++) { float s = 0; for (int c = 0; c < ch; c++) s += x[i * ch + c]; mono[i] = s / ch; }
+        return (mono, rate);
+    }
+
+    /// the file's sound as floats (-1..1), channels interleaved, its channel count and sample rate; at most maxSeconds
+    public static (float[] Samples, int Channels, int Rate) ReadAll(string path, double maxSeconds = double.MaxValue)
     {
         Check(MFStartup(0x00020070, 0), "start Media Foundation");
         try
@@ -26,7 +35,8 @@ public static class Mp3
                 got.GetUINT32(MT_AUDIO_SAMPLES_PER_SECOND, out int rate);
                 Marshal.ReleaseComObject(got);
                 if (ch <= 0 || rate <= 0) throw new InvalidDataException("the file has no sound");
-                var mono = new List<float>();
+                long max = maxSeconds >= 1e7 ? long.MaxValue : (long)(maxSeconds * rate) * ch;
+                var all = new List<float>();
                 var buf = new float[0];
                 while (true)
                 {
@@ -35,18 +45,19 @@ public static class Mp3
                     {
                         Check(sample.ConvertToContiguousBuffer(out var mb), "read the sound");
                         Check(mb.Lock(out IntPtr p, out _, out int len), "read the sound");
-                        int n = len / 4;
+                        int n = len / 4 / ch * ch;
                         if (buf.Length < n) buf = new float[n];
                         Marshal.Copy(p, buf, 0, n);
                         mb.Unlock();
-                        for (int i = 0; i + ch <= n; i += ch) { float s = 0; for (int c = 0; c < ch; c++) s += buf[i + c]; mono.Add(s / ch); }
+                        all.AddRange(buf.AsSpan(0, n));
                         Marshal.ReleaseComObject(mb); Marshal.ReleaseComObject(sample);
-                        if (mono.Count > rate * 60) break;           // a minute is plenty for a car sound
+                        if (all.Count > max) break;
                     }
                     if ((flags & 2) != 0) break;                     // end of the file
                 }
-                if (mono.Count == 0) throw new InvalidDataException("the file has no sound");
-                return (mono.ToArray(), rate);
+                if (all.Count == 0) throw new InvalidDataException("the file has no sound");
+                if (all.Count > max) all.RemoveRange((int)max, all.Count - (int)max);
+                return (all.ToArray(), ch, rate);
             }
             finally { Marshal.ReleaseComObject(reader); }
         }

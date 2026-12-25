@@ -74,6 +74,10 @@ public static class RailIcons
                 Line(3, 6, 21, 6); Line(3, 12, 21, 12); Line(3, 18, 21, 18);
                 using (var bg = new SolidBrush(Theme.Bg)) { foreach (var (x, y) in new[] { (8f, 6f), (16f, 12f), (10f, 18f) }) { var q = new RectangleF(r.X + (x - 2.8f) * k, r.Y + (y - 2.8f) * k, 5.6f * k, 5.6f * k); g.FillEllipse(bg, q); g.DrawEllipse(pen, q); } }
                 break;
+            case "music":     // two joined notes
+                Line(9, 18, 9, 5); Line(19, 16, 19, 3); Line(9, 5, 19, 3); Line(9, 8, 19, 6);
+                using (var fb = new SolidBrush(pen.Color)) { g.FillEllipse(fb, r.X + 3.6f * k, r.Y + 15.4f * k, 5.8f * k, 4.6f * k); g.FillEllipse(fb, r.X + 13.6f * k, r.Y + 13.4f * k, 5.8f * k, 4.6f * k); }
+                break;
             case "share":     // up and down arrows
                 Line(8, 20, 8, 4.5f); Poly(false, (4, 8.5f), (8, 4.5f), (12, 8.5f));
                 Line(16, 4, 16, 19.5f); Poly(false, (12, 15.5f), (16, 19.5f), (20, 15.5f)); break;

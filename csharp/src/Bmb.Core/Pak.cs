@@ -171,7 +171,7 @@ public sealed unsafe class Pak : IDisposable
     }
 
     /// Copy pak src to dst, giving each {pak path: bytes} new contents. Compression runs on all cores.
-    public static long ReplaceFiles(string src, string dst, IReadOnlyList<KeyValuePair<string, byte[]>> newFiles, bool check = true)
+    public static long ReplaceFiles(string src, string dst, IReadOnlyList<KeyValuePair<string, byte[]>> newFiles, bool check = true, bool stored = false)
     {
         using var p = new Pak(src);
         var comp = new byte[newFiles.Count][];
@@ -179,7 +179,7 @@ public sealed unsafe class Pak : IDisposable
         for (int i = 0; i < newFiles.Count; i++)
             ents[i] = p.Find(newFiles[i].Key) ?? throw new KeyNotFoundException(newFiles[i].Key);
         bool z = p.ESize == 0x40;
-        Parallel.For(0, newFiles.Count, i => comp[i] = z ? ZLib(newFiles[i].Value) : Chunk(newFiles[i].Value));
+        Parallel.For(0, newFiles.Count, i => comp[i] = stored ? newFiles[i].Value : z ? ZLib(newFiles[i].Value) : Chunk(newFiles[i].Value));   // stored: as they are (root_streaming.pak's banks)
         File.Copy(src, dst, true);
         long len;
         using (var fs = new FileStream(dst, FileMode.Open, FileAccess.ReadWrite, FileShare.None, 1 << 20))
@@ -212,7 +212,7 @@ public sealed unsafe class Pak : IDisposable
         {
             using var c = new Pak(dst);
             foreach (var kv in newFiles)
-                if (!c.Read(c.Find(kv.Key)!)!.AsSpan().SequenceEqual(kv.Value)) throw new InvalidDataException("pak check: " + kv.Key);
+                if (!(stored ? c.Stored(c.Find(kv.Key)!) : c.Read(c.Find(kv.Key)!)!).SequenceEqual(kv.Value)) throw new InvalidDataException("pak check: " + kv.Key);
         }
         return len;
     }

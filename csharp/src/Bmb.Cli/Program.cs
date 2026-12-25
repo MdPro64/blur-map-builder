@@ -434,6 +434,12 @@ switch (cmd)
         foreach (var l in CarSound.Dump(args.Skip(3), gp.Read(@"\gamedata\xt\amax.bin")!)) Console.WriteLine(l);
         break;
     }
+    case "music-install":   // music-install GAME MAPS WORK: only the race music's install step (the test of Music.Install on a copy)
+    {
+        Paths.Init(args[1], args[2], args[3]);
+        Music.Install(s => Console.WriteLine($"{sw.Elapsed.TotalSeconds,7:0.00}  {s}"));
+        break;
+    }
     case "install":         // install GAME: what the app's Build + install does (cars get their number first, as when the app loads the world)
     {
         Paths.Init(args[1]);
@@ -441,6 +447,7 @@ switch (cmd)
         if (CarNetId.PinAll(w0)) { World.Save(w0); Console.WriteLine("cars got their own number (world saved)"); }
         var opt = new BuildOptions { Log = s => Console.WriteLine($"{sw.Elapsed.TotalSeconds,7:0.00}  {s}") };
         Build.Run(opt);
+        Music.Install(opt.Log);
         Directory.CreateDirectory(Paths.PackDir);
         foreach (var (src, name) in new[] { (Paths.GamedataOut, "gamedata.pak"), (Paths.RootOut, "root.pak"), (Paths.BootOut, "gamedata_boot.pak") })
         {

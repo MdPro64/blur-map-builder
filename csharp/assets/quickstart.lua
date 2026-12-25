@@ -422,8 +422,8 @@ end
 --   the Activision movie screen: Enter = GUI.StartGame() (-> Intro\BizarreSplash.lua)
 --   Intro\BizarreSplash.lua: Enter = GoScreen("Intro\\Legal.lua") (the boot loading screen)
 --   Intro\AttractSplash.lua (the long Blur movie): Enter = AttractSplash_GoStartScreen()
---   Intro\StartScreen.lua at STAGE_PRESS_START: the game's own invite code sends
---     ContextTable[Main].MessageUpdate(ButtonStart, pad, true) - the same as pressing Start / Enter
+--   Intro\StartScreen.lua at STAGE_PRESS_START: ContextTable[Main].MessageUpdate(MenuNext, pad, true) - the same as
+--     pressing Enter (on PC that screen ignores ButtonStart)
 -- Each one only after its screen was in front for a few frames, never while a popup is up.
 local function fast_tick()
 	if M.fast_done or not T.fast then
@@ -450,13 +450,17 @@ local function fast_tick()
 		if gui.current_stage == gui.STAGE_MODE_SELECT then
 			M.fast_done = true
 			log("fast start: at the mode select")
-		elseif gui.current_stage == gui.STAGE_PRESS_START and gui.finished == false and M.fast_presses < 4
-				and M.fast_wait % 90 == 8 then
+		-- every 15 frames (about 0.4 s), up to 40 times: the screen ignores Start until the game has loaded, and a press
+		-- every 90 frames (2.6 s) let the player wait up to 2.6 s more than pressing Enter by hand (2026-12-26 timing)
+		elseif gui.current_stage == gui.STAGE_PRESS_START and gui.finished == false and M.fast_presses < 40
+				and M.fast_wait % 15 == 8 then
 			local main = ContextTable and UIEnums.Context and ContextTable[UIEnums.Context.Main]
 			if main and type(main.MessageUpdate) == "function" then
 				M.fast_presses = M.fast_presses + 1
 				log("fast start: press start " .. M.fast_presses)
-				main.MessageUpdate(UIEnums.Message.ButtonStart, 0, true)
+				-- retail Blur PC's start screen goes on only for MenuNext (Enter) with arg2 = true; ButtonStart is ignored
+				-- there (Blur.exe 1.2 StartScreen bytecode, checked 2026-12-26): our presses never worked on PC
+				main.MessageUpdate(UIEnums.Message.MenuNext, 0, true)
 			end
 		end
 		return

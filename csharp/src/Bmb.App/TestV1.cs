@@ -95,7 +95,7 @@ public sealed partial class MainForm
     static readonly (string Title, string[] Tabs)[] V1Groups =
     {
         ("MAP", new[] { "2d", "3d", "land", "surface", "collision", "ai", "light" }), ("CARS", new[] { "car", "skins" }),
-        ("GAME", new[] { "tweaks" }), ("SHARE", new[] { "share" }),
+        ("GAME", new[] { "tweaks", "music" }), ("SHARE", new[] { "share" }),
     };
     readonly string[] _v1LastTab = V1Groups.Select(g => g.Tabs[0]).ToArray();
     bool _v1GroupsHooked, _v1TopDirty;

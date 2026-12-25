@@ -10,7 +10,8 @@ public sealed partial class MainForm
     {
         FormClosed += (_, _) => { if (Lang.Ru) File.WriteAllLines(Path.Combine(outDir, "lang_missing.txt"), Lang.Missing.OrderBy(s => s)); };
         Directory.CreateDirectory(outDir);
-        TopMost = true; Activate();
+        if (Quiet) { WindowState = FormWindowState.Normal; Location = OffScreen; }      // off-screen: see MainForm.Quiet
+        else { TopMost = true; Activate(); }
         var rep = new List<string> { $"window shown {(DateTime.Now - Process.GetCurrentProcess().StartTime).TotalSeconds:0.00} s after the program started" };
         int pass = 0, fail = 0;
         void Ok(string what, bool ok) { rep.Add((ok ? "PASS " : "FAIL ") + what); if (ok) pass++; else fail++; File.WriteAllLines(Path.Combine(outDir, "ui_timing.txt"), rep); }
@@ -205,6 +206,52 @@ public sealed partial class MainForm
             }
             _car.GetType().GetMethod("ReplacePicked", flags)!.Invoke(_car, new object?[] { CarUi.Pickable()[3].Name }); await Pump(800); Shot("carui_replace");
             Undo(); await Pump(200);
+            Application.Exit(); return;
+        }
+        if (Environment.GetEnvironmentVariable("BMB_ONLY") == "music")
+        {
+            // the Music tab: a playlist made, songs added (BMB_TEST_SONGS = a folder of .wav), ticked, a song removed, the playlist deleted
+            var flags = System.Reflection.BindingFlags.Instance | System.Reflection.BindingFlags.NonPublic;
+            Size = new Size(1500, 950);
+            SetMode("music"); await Pump(300);
+            var mp = _music; var mt = mp.GetType();
+            string pl = "Robot list " + Environment.ProcessId;
+            TestAnswers.Enqueue(pl);
+            mt.GetMethod("NewPlaylist", flags)!.Invoke(mp, null); await Pump(300);
+            Ok("music: New playlist makes the folder", Directory.Exists(Music.PlaylistDir(pl)));
+            Ok("music: the new playlist is ticked", Music.Chosen(Music.Load()).Contains(pl));
+            var src = Environment.GetEnvironmentVariable("BMB_TEST_SONGS") is { } sd && Directory.Exists(sd) ? Directory.GetFiles(sd, "*.wav").Take(3).ToList() : new List<string>();
+            TestFiles = src.Concat(new[] { Path.Combine(Path.GetTempPath(), "not_a_song.txt") }).ToList();
+            File.WriteAllText(TestFiles[^1], "x");
+            mt.GetMethod("AddSongs", flags)!.Invoke(mp, null); await Pump(400);
+            Ok($"music: Add songs copies the songs ({Music.Songs(pl).Count} of {src.Count})", src.Count > 0 && Music.Songs(pl).Count == src.Count);
+            Ok("music: the race music counts them", Music.Wanted(Music.Load()).Count >= src.Count);
+            Shot("music_tab");
+            var songs = (ListBox)mt.GetField("_songs", flags)!.GetValue(mp)!;
+            songs.SelectedIndex = 0;
+            mt.GetMethod("RemoveSong", flags)!.Invoke(mp, null); await Pump(300);
+            Ok("music: Remove the song takes it out", Music.Songs(pl).Count == src.Count - 1);
+            var orig = (CheckBox)mt.GetField("_originals", flags)!.GetValue(mp)!;
+            orig.Checked = false; await Pump(100);
+            Ok("music: the game's songs can be left out", !Music.Originals(Music.Load()));
+            orig.Checked = true; await Pump(100);
+            // the game's effects: Partial saved, then back to On
+            var fx = (List<RadioButton>)mt.GetField("_fx", flags)!.GetValue(mp)!;
+            fx.First(r => (string)r.Tag! == "partial").Checked = true; await Pump(100);
+            Ok("music: the effects can be set to Partial", Music.EffectsMode(Music.Load()) == "partial");
+            fx.First(r => (string)r.Tag! == "on").Checked = true; await Pump(100);
+            Ok("music: the effects back to On", Music.EffectsMode(Music.Load()) == "on");
+            // normal Blur's song names: the tick is saved (nothing installed: only Build + install does that)
+            var nn = (CheckBox)mt.GetField("_normalNames", flags)!.GetValue(mp)!;
+            nn.Checked = true; await Pump(100);
+            Ok("music: normal Blur song names can be turned on", Music.NormalNames(Music.Load()));
+            nn.Checked = false; await Pump(100);
+            Ok("music: normal Blur song names back off", !Music.NormalNames(Music.Load()));
+            Shot("music_tab_normal");
+            mt.GetMethod("DeletePlaylist", flags)!.Invoke(mp, null); await Pump(400);
+            Ok("music: Delete the playlist removes it and unticks it", !Directory.Exists(Music.PlaylistDir(pl)) && !Music.Chosen(Music.Load()).Contains(pl));
+            rep.Add($"RESULT {pass} passed, {fail} failed");
+            File.WriteAllLines(Path.Combine(outDir, "ui_timing.txt"), rep);
             Application.Exit(); return;
         }
         if (Environment.GetEnvironmentVariable("BMB_ONLY") == "anim")

@@ -31,7 +31,8 @@ public static class GameTweaks
     public static bool SharpFar(JObj t) => !t.ContainsKey("sharp_far") || t.Truthy("sharp_far");
 
     /// skip the two start-up movies (Activision, Bizarre) by renaming their files (Setup.RefreshIntro): off unless turned on
-    public static bool SkipIntro(JObj t) => t.Truthy("skip_intro");
+    /// OFF for now, still under work (2026-12-26: the start took longer without the movies: 16 s against 10 s); the box is greyed out
+    public static bool SkipIntro(JObj t) => false;
     /// Photo Mode: no range / height / wall limits for the photo camera of a running game (PhotoCam.cs)
     public static bool PhotoFree(JObj t) => t.Truthy("photo_free");
 

@@ -26,7 +26,13 @@ public sealed partial class MainForm : Form
     public readonly Panel Centre = new() { Dock = DockStyle.Fill, BackColor = Theme.Bg };
     readonly bool _test;
     readonly Button _build, _update;
-    Panel _lightPanel = null!; CarPanel _car = null!; SkinPanel _skins = null!; SharePanel _share = null!; TweaksPanel _tweaks = null!;
+    Panel _lightPanel = null!; CarPanel _car = null!; SkinPanel _skins = null!; SharePanel _share = null!; TweaksPanel _tweaks = null!; MusicPanel _music = null!;
+
+    /// the robot test runs off-screen (beyond every monitor), never on top and never taking the focus, so it doesn't get in the
+    /// way of the user's work; BMB_ROBOT_SHOW=1 shows it as before. Its pictures come from PrintWindow, which works off-screen too
+    public bool Quiet;
+    public static Point OffScreen => new(SystemInformation.VirtualScreen.Right + 200, SystemInformation.VirtualScreen.Top);
+    protected override bool ShowWithoutActivation => Quiet;
 
     public MainForm(bool test = false)
     {
@@ -91,7 +97,7 @@ public sealed partial class MainForm : Form
         {
             ("MAP", "Make your map: the road, the land, the light", new[] { ("2d", "▦ 2D map"), ("3d", "▲ 3D"), ("land", "⛰ Landscape"), ("surface", "▩ Surface"), ("collision", "⚠ Collision"), ("ai", "➿ AI path"), ("light", "☀ Lighting") }),
             ("CARS", "Your own cars and car paint (for every map)", new[] { ("car", "⛟ Custom car"), ("skins", "🎨 Car skins") }),
-            ("GAME", "Blur REBORN settings: AI racers, power-up icons", new[] { ("tweaks", "⚙ Game tweaks") }),
+            ("GAME", "Blur REBORN settings: AI racers, power-up icons, your own race music", new[] { ("tweaks", "⚙ Game tweaks"), ("music", "♫ Music") }),
             ("SHARE", "One file for another player: a map, a car or skins", new[] { ("share", "⇅ Export / Import") }),
         })
         {
@@ -145,8 +151,9 @@ public sealed partial class MainForm : Form
         _skins = new SkinPanel(this) { Dock = DockStyle.Fill, Visible = false };
         _share = new SharePanel(this) { Dock = DockStyle.Fill, Visible = false };
         _tweaks = new TweaksPanel(this) { Dock = DockStyle.Fill, Visible = false };
+        _music = new MusicPanel(this) { Dock = DockStyle.Fill, Visible = false };
         Centre.Controls.Add(G);
-        Centre.Controls.Add(_lightPanel); Centre.Controls.Add(_car); Centre.Controls.Add(_skins); Centre.Controls.Add(_share); Centre.Controls.Add(_tweaks);
+        Centre.Controls.Add(_lightPanel); Centre.Controls.Add(_car); Centre.Controls.Add(_skins); Centre.Controls.Add(_share); Centre.Controls.Add(_tweaks); Centre.Controls.Add(_music);
         V3.MakePanels(Centre);
         Foldable("left", _leftP, true); Foldable("right", _rightP, false);
         G.BringToFront();
@@ -505,6 +512,7 @@ public sealed partial class MainForm : Form
             case "car": Say("CUSTOM CAR: + New, pick a class and a body car, then spend the class's stat points"); break;
             case "skins": break;
             case "settings": Say("SETTINGS: the layout of the window, the windows, the language, updates, the keys"); break;
+            case "music": Say("MUSIC: your own songs in the race music. Make a playlist, add songs, tick it, then Build + install"); break;
             case "tweaks": Say("GAME TWEAKS: more and harder AI racers, your own power-up icons, sharp textures far away. Build + install to use them"); break;
             case "share": Say("EXPORT / IMPORT: one file for another player - a map (with its pictures, 3D models and sky), a custom car (with its body, sounds and logo) or skins"); break;
             case "land": Say("LANDSCAPE (3D): left drag = use the tool, right drag = back to flat (Paint: remove the paint), middle drag = turn, Shift+middle = move, wheel = zoom.  Auto hills = hills all around the road"); break;
@@ -530,7 +538,7 @@ public sealed partial class MainForm : Form
     void LoadBegin(string m)
     {
         _tabTime.Restart(); _tabChanging = true;
-        _loadName = m switch { "2d" => "2D map", "3d" => "3D view", "collision" => "Collision", "ai" => "AI path", "light" => "Lighting", "surface" => "Surface", "land" => "Landscape", "skins" => "Car skins", "share" => "Export / Import", "tweaks" => "Game tweaks", "settings" => "Settings", _ => "Custom car" };
+        _loadName = m switch { "2d" => "2D map", "3d" => "3D view", "collision" => "Collision", "ai" => "AI path", "light" => "Lighting", "surface" => "Surface", "land" => "Landscape", "skins" => "Car skins", "share" => "Export / Import", "tweaks" => "Game tweaks", "music" => "Music", "settings" => "Settings", _ => "Custom car" };
         if (!IsHandleCreated) return;
         SendMessage(Handle, 0x000B, IntPtr.Zero, IntPtr.Zero);                 // WM_SETREDRAW off
         if (_tabMs.GetValueOrDefault(m, long.MaxValue) > ShowAfterMs) LoadShow(5);
@@ -572,14 +580,15 @@ public sealed partial class MainForm : Form
         LoadStep(20);
         V3.SetMode(m);
         LoadStep(60);
-        bool canvas = m is not ("light" or "car" or "skins" or "share" or "tweaks" or "settings");
-        _rightP.Visible = _rightSash.Visible = canvas; _leftP.Visible = _leftSash.Visible = m is not ("car" or "skins" or "share" or "tweaks" or "settings");
-        G.Visible = canvas; _lightPanel.Visible = m == "light"; _car.Visible = m == "car"; _skins.Visible = m == "skins"; _share.Visible = m == "share"; _tweaks.Visible = m == "tweaks"; if (_settingsPage != null) _settingsPage.Visible = m == "settings"; _build.Visible = m != "skins";        // the skins have their own Build skins
+        bool canvas = m is not ("light" or "car" or "skins" or "share" or "tweaks" or "music" or "settings");
+        _rightP.Visible = _rightSash.Visible = canvas; _leftP.Visible = _leftSash.Visible = m is not ("car" or "skins" or "share" or "tweaks" or "music" or "settings");
+        G.Visible = canvas; _lightPanel.Visible = m == "light"; _car.Visible = m == "car"; _skins.Visible = m == "skins"; _share.Visible = m == "share"; _tweaks.Visible = m == "tweaks"; _music.Visible = m == "music"; if (_settingsPage != null) _settingsPage.Visible = m == "settings"; _build.Visible = m != "skins";        // the skins have their own Build skins
         if (canvas) { G.BringToFront(); ActiveControl = G; G.Focus(); }
         else if (m == "light") { _lightPanel.BringToFront(); LightBuild(); }
         else if (m == "skins") { _skins.BringToFront(); _skins.Refresh2(); SkinNormalShow(Skins.Normal); }
         else if (m == "share") { _share.BringToFront(); _share.Refresh2(); }
         else if (m == "tweaks") { _tweaks.BringToFront(); _tweaks.Refresh2(); }
+        else if (m == "music") { _music.BringToFront(); _music.Refresh2(); }
         else if (m == "settings") { _settingsPage!.BringToFront(); V2SettingsRefresh(); }
         else { _car.BringToFront(); _car.Refresh2(); }
         ResumeLayout(true);
@@ -669,7 +678,7 @@ public sealed partial class MainForm : Form
         if (Mode == "ai") AiRefresh();
     }
 
-    string? Ask(string title, string prompt, string value = "")
+    public string? Ask(string title, string prompt, string value = "")
     {
         if (TestAnswers.Count > 0) return TestAnswers.Dequeue();
         using var f = new Form { Text = title, Width = 380, Height = 170, BackColor = Theme.Panel, ForeColor = Theme.Text, StartPosition = FormStartPosition.CenterParent, FormBorderStyle = FormBorderStyle.FixedDialog, MinimizeBox = false, MaximizeBox = false };
@@ -806,6 +815,14 @@ public sealed partial class MainForm : Form
         return d.ShowDialog(this) == DialogResult.OK ? d.FileName : null;
     }
     public string? PickFile(string title, string filter) => OpenFile(title, filter);
+    /// several files at once (the robot test: TestFiles, or TestFile alone)
+    public List<string>? TestFiles;
+    public string[]? PickFiles(string title, string filter)
+    {
+        if (_test) { var l = TestFiles ?? (TestFile != null ? new List<string> { TestFile } : null); TestFiles = null; TestFile = null; return l?.ToArray(); }
+        using var d = new OpenFileDialog { Title = title, Filter = filter, Multiselect = true };
+        return d.ShowDialog(this) == DialogResult.OK ? d.FileNames : null;
+    }
     public string? SaveAs(string title, string filter, string name) => SaveFile(title, filter, name);
 
     /// a map (default: the open one) of a location into a .blurmap
@@ -926,7 +943,7 @@ public sealed partial class MainForm : Form
             if (key == Keys.Space && _tabHeld) { V2StepTab(_tabSpace ? -1 : -2); _tabSpace = true; return true; }                       // Tab + Space = the previous tab (the Tab already went one forward)
         }
         if (Is3D) return V3.Key(key, ctrl, shift, alt) || base.ProcessCmdKey(ref msg, k);
-        if (Mode is "light" or "car" or "skins" or "share" or "tweaks" or "settings") return base.ProcessCmdKey(ref msg, k);
+        if (Mode is "light" or "car" or "skins" or "share" or "tweaks" or "music" or "settings") return base.ProcessCmdKey(ref msg, k);
         if (alt) return base.ProcessCmdKey(ref msg, k);
         var tool = key switch { Keys.S => "select", Keys.M => "move", Keys.A => "add", Keys.I => "insert", Keys.E => "erase", Keys.R => "row", Keys.P => "single", Keys.B => "branch", Keys.L => "split", Keys.D => "measure", Keys.W => "wall", _ => null };
         if (tool != null) { SetTool(tool); return true; }
@@ -1021,7 +1038,7 @@ public sealed partial class MainForm : Form
         if (W < 50) return;
         // the 3D tab on a narrow window: the object list goes first, the middle stays usable
         V3.Narrow(W < 1240);
-        bool canvas = Mode is not ("light" or "car" or "skins" or "share" or "tweaks" or "settings");
+        bool canvas = Mode is not ("light" or "car" or "skins" or "share" or "tweaks" or "music" or "settings");
         // 3D has its own two panels: the view needs the room; its Animation sub-tab has its own right column
         _rightP.Visible = _rightSash.Visible = canvas && !(Mode == "3d" && (W < 1700 || V3.AnimTab || V3.EmitTab));
         var shown = _panels.Where(p => !p.Height && p.C.Visible && (p.C.Parent?.Visible ?? false)).ToList();

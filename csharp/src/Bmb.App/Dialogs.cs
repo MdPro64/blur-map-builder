@@ -194,13 +194,13 @@ VIEW
         if (bad.Count > 0 && !_test && MessageBox.Show(this, string.Join("\n", bad) + "\n\nBuild anyway?", "Problems", MessageBoxButtons.YesNo) != DialogResult.Yes) return;
         DoSave();
         // what to update: the parts not ticked go in as the last install had them
-        var pick = _test ? (true, true, true, true, false) : PickParts();
+        var pick = _test ? (true, true, true, true, true, false) : PickParts();
         if (pick == null) return;
-        var (pMaps, pCars, pSkins, pTweaks, pNoMaps) = pick.Value;
-        bool skinsOnly = pSkins && !pMaps && !pCars && !pTweaks && !pNoMaps && File.Exists(Path.Combine(Paths.PackDir, "root.pak"));
+        var (pMaps, pCars, pSkins, pTweaks, pMusic, pNoMaps) = pick.Value;
+        bool skinsOnly = pSkins && !pMaps && !pCars && !pTweaks && !pMusic && !pNoMaps && File.Exists(Path.Combine(Paths.PackDir, "root.pak"));
         Building = true; _build.Enabled = false; _build.Text = "Building...";
         var lines = new System.Collections.Concurrent.ConcurrentQueue<string>();
-        var opt = new BuildOptions { Log = lines.Enqueue, Maps = pMaps, Cars = pCars, Skins = pSkins, Tweaks = pTweaks, RemoveMaps = pNoMaps };
+        var opt = new BuildOptions { Log = lines.Enqueue, Maps = pMaps, Cars = pCars, Skins = pSkins, Tweaks = pTweaks, Music = pMusic, RemoveMaps = pNoMaps };
         var log = new Form { Text = "Building", Width = 820, Height = 480, BackColor = Theme.Panel, StartPosition = FormStartPosition.CenterParent };
         Look.Dress(log, "build");
         var stage = new Label { Text = "Starting the build...", Dock = DockStyle.Fill, ForeColor = Color.White, Font = new Font("Segoe UI", 11f, FontStyle.Bold), TextAlign = ContentAlignment.MiddleLeft };
@@ -260,6 +260,7 @@ VIEW
                 double took = sw.Elapsed.TotalSeconds;
                 try { File.WriteAllText(BuildTimeFile, took.ToString("0.0", System.Globalization.CultureInfo.InvariantCulture)); } catch (IOException) { }
                 lines.Enqueue("Installing the packs for Blur REBORN (rebrn\\)...");
+                if (opt.Music) Bmb.Core.Music.Install(lines.Enqueue);                // first: the root pack's controller names the new songs
                 Directory.CreateDirectory(Paths.PackDir);
                 foreach (var (src, name) in new[] { (Paths.GamedataOut, "gamedata.pak"), (Paths.RootOut, "root.pak"), (Paths.BootOut, "gamedata_boot.pak") })
                 {
@@ -309,22 +310,22 @@ VIEW
     }
 
     /// the "what to install" window: maps / cars / skins as cards, the changed ones on. Null = cancelled
-    (bool Maps, bool Cars, bool Skins, bool Tweaks, bool NoMaps)? PickParts()
+    (bool Maps, bool Cars, bool Skins, bool Tweaks, bool Music, bool NoMaps)? PickParts()
     {
         (bool Maps, bool Cars, bool Skins) ch;
         try { ch = Installed.Changed(D.World); } catch (Exception) { ch = (true, true, true); }
-        var (f, cm, cc, cs, ct, rm) = PickForm((ch.Maps, ch.Cars, ch.Skins, Installed.TweaksChanged()), (Installed.HasMaps, Installed.HasCars, Installed.HasSkins, Installed.HasTweaks),
+        var (f, cm, cc, cs, ct, cu, rm) = PickForm((ch.Maps, ch.Cars, ch.Skins, Installed.TweaksChanged(), Bmb.Core.Music.Changed()), (Installed.HasMaps, Installed.HasCars, Installed.HasSkins, Installed.HasTweaks, Bmb.Core.Music.HasInstalled),
             (Installed.LeftOff("maps", D.World), Installed.LeftOff("cars", D.World)));
-        using (f) return f.ShowDialog(this) == DialogResult.OK ? (cm.On, cc.On, cs.On, ct.On, !cm.On && rm.Checked) : null;
+        using (f) return f.ShowDialog(this) == DialogResult.OK ? (cm.On, cc.On, cs.On, ct.On, cu.On, !cm.On && rm.Checked) : null;
     }
 
     /// the window itself (also drawn to a picture by the look test)
-    static (Form F, PartCard Maps, PartCard Cars, PartCard Skins, PartCard Tweaks, CheckBox NoMaps) PickForm((bool Maps, bool Cars, bool Skins, bool Tweaks) ch, (bool Maps, bool Cars, bool Skins, bool Tweaks) had, (bool Maps, bool Cars) leftOff = default)
+    static (Form F, PartCard Maps, PartCard Cars, PartCard Skins, PartCard Tweaks, PartCard Music, CheckBox NoMaps) PickForm((bool Maps, bool Cars, bool Skins, bool Tweaks, bool Music) ch, (bool Maps, bool Cars, bool Skins, bool Tweaks, bool Music) had, (bool Maps, bool Cars) leftOff = default)
     {
         var f = new Form
         {
             Text = "Build + install", FormBorderStyle = FormBorderStyle.FixedDialog, MaximizeBox = false, MinimizeBox = false, ShowInTaskbar = false,
-            StartPosition = FormStartPosition.CenterParent, ClientSize = new Size(560, 540), BackColor = Theme.Panel, ForeColor = Theme.Text, Font = new Font("Segoe UI", 10f),
+            StartPosition = FormStartPosition.CenterParent, ClientSize = new Size(560, 622), BackColor = Theme.Panel, ForeColor = Theme.Text, Font = new Font("Segoe UI", 10f),
         };
         f.Controls.Add(new Label { Text = "What do you want to install?", Location = new Point(28, 22), AutoSize = true, Font = new Font("Segoe UI Semibold", 15f), ForeColor = Color.White });
         f.Controls.Add(new Label { Text = "Turned off = nothing new goes in. What an earlier install put in the game stays.", Location = new Point(30, 58), AutoSize = true, ForeColor = ColorTranslator.FromHtml("#8fa3b8") });
@@ -345,15 +346,16 @@ VIEW
         var cSkins = Card(2, "🎨", "Car skins", "Your paint on the game's cars", ch.Skins, had.Skins, "REBORN + NORMAL BLUR IF ON", true);
         var cTweaks = PowerupIcons.OnHold ? Card(3, "⚙", "Game tweaks", "AI racers: more, harder, with mods", ch.Tweaks, had.Tweaks, "REBORN ONLY", false)
             : Card(3, "⚙", "Game tweaks", "AI: REBORN only.  Power-up icons: normal Blur too if on", ch.Tweaks, had.Tweaks, "REBORN + NORMAL BLUR IF ON", true);
-        var noMaps = new CheckBox { Text = "Also take my maps that are in the game out of it", Location = new Point(32, 420), AutoSize = true, ForeColor = Theme.Text, BackColor = Color.Transparent, Visible = false };
+        var cMusic = Card(4, "🎵", "Music", "Your playlists in the race music (Music tab)", ch.Music, had.Music, "REBORN ONLY", false);
+        var noMaps = new CheckBox { Text = "Also take my maps that are in the game out of it", Location = new Point(32, 502), AutoSize = true, ForeColor = Theme.Text, BackColor = Color.Transparent, Visible = false };
         f.Controls.Add(noMaps);
-        var note = new Label { Location = new Point(30, 446), Size = new Size(500, 24), ForeColor = ColorTranslator.FromHtml("#8fa3b8"), TextAlign = ContentAlignment.MiddleLeft };
+        var note = new Label { Location = new Point(30, 528), Size = new Size(500, 24), ForeColor = ColorTranslator.FromHtml("#8fa3b8"), TextAlign = ContentAlignment.MiddleLeft };
         f.Controls.Add(note);
         var cancel = Theme.Btn("Cancel", () => f.DialogResult = DialogResult.Cancel);
         var ok = Theme.Btn("Install", () => { if (cards.Any(c => c.On) || (noMaps.Visible && noMaps.Checked)) f.DialogResult = DialogResult.OK; }, Theme.Good);
         foreach (var b in new[] { ok, cancel }) { b.AutoSize = false; b.Height = 38; b.Font = new Font("Segoe UI Semibold", 10f); }
         ok.Width = 190; cancel.Width = 96;
-        ok.Location = new Point(560 - 28 - ok.Width, 480); cancel.Location = new Point(ok.Left - 10 - cancel.Width, 480);
+        ok.Location = new Point(560 - 28 - ok.Width, 562); cancel.Location = new Point(ok.Left - 10 - cancel.Width, 562);
         f.Controls.Add(ok); f.Controls.Add(cancel);
         f.AcceptButton = ok; f.CancelButton = cancel;
         void Update()
@@ -361,23 +363,23 @@ VIEW
             int n = cards.Count(c => c.On);
             noMaps.Visible = had.Maps && !cMaps.On;
             bool rem = !cMaps.On && noMaps.Checked;
-            bool quick = !rem && cSkins.On && !cMaps.On && !cCars.On && !cTweaks.On;
-            ok.Text = n == 0 ? (rem ? "Take the maps out" : "Pick something") : n == 4 ? "⬇  Install all" : quick ? "⚡  Install skins" : $"⬇  Install {n} parts";
+            bool quick = !rem && cSkins.On && !cMaps.On && !cCars.On && !cTweaks.On && !cMusic.On;
+            ok.Text = n == 0 ? (rem ? "Take the maps out" : "Pick something") : n == cards.Count ? "⬇  Install all" : quick ? "⚡  Install skins" : $"⬇  Install {n} parts";
             ok.Enabled = n > 0 || rem; ok.BackColor = ok.Enabled ? Theme.Good : Theme.Glass;
-            note.Text = quick ? "Quick: only the skinned cars change." : rem ? "Your maps leave the game. They stay saved in the map builder." : n == 0 ? "Turn on at least one." : n == 4 ? "" : !cMaps.On && !had.Maps ? "No custom map goes into the game." : "The parts that are off stay as they are in the game.";
+            note.Text = quick ? "Quick: only the skinned cars change." : rem ? "Your maps leave the game. They stay saved in the map builder." : n == 0 ? "Turn on at least one." : n == cards.Count ? "" : !cMaps.On && !had.Maps ? "No custom map goes into the game." : "The parts that are off stay as they are in the game.";
             note.ForeColor = quick ? Theme.Good : n == 0 || rem ? Theme.Warn : ColorTranslator.FromHtml("#8fa3b8");
         }
         foreach (var c in cards) c.Changed += Update;
         noMaps.CheckedChanged += (_, _) => Update();
         Update();
         Look.Dress(f);
-        return (f, cMaps, cCars, cSkins, cTweaks, noMaps);
+        return (f, cMaps, cCars, cSkins, cTweaks, cMusic, noMaps);
     }
 
     /// (look test) the install window drawn to a picture
     public static void PickFormPicture(string png)
     {
-        var (f, _, _, _, _, _) = PickForm((true, false, true, true), (true, true, false, true));
+        var (f, _, _, _, _, _, _) = PickForm((true, false, true, true, true), (true, true, false, true, false));
         using (f)
         {
             f.StartPosition = FormStartPosition.Manual; f.Location = new Point(40, 40); f.Opacity = 0.01;
@@ -411,6 +413,16 @@ VIEW
             Say($"Starting Blur: Multiplayer > LAN > Host game (Y) - the race is set to {D.Loc.Str("name")} / {D.Map.Str("name")}", Theme.Good);
             QuickstartOffLater();
         }
+    }
+
+    /// normal Blur (Blur.exe): the game's own maps and cars, plus what the install gave it (power-up icons, race music)
+    public void StartNormal()
+    {
+        if (Play.GameRunning()) { Msg("Blur is running", "Blur is already running - close it first, then press Play again."); return; }
+        if (!File.Exists(Play.NormalExe)) { Msg("Blur", "Blur.exe was not found in the game folder."); return; }
+        WriteQuickstart(false);
+        Process.Start(new ProcessStartInfo(Play.NormalExe) { WorkingDirectory = Paths.Game, UseShellExecute = false });
+        Say("Starting normal Blur", Theme.Good);
     }
 
     /// the custom LAN race is ONE launch only. The plugin reads the target once, when the game starts, so it goes back to
@@ -450,10 +462,9 @@ VIEW
         void Go(bool? lan) { f.Close(); if (lan != null) StartGame(lan.Value); }
         var a = Theme.Btn($"▶  Custom LAN race on  {D.Loc.Str("name")}  >  {D.Map.Str("name")}", () => Go(true), Theme.Orange); a.Font = Theme.Bold; a.Enabled = _test || Installed.HasMaps; p.Controls.Add(a);
         p.Controls.Add(new Label { Text = !a.Enabled ? "   no custom map is in the game (Maps was off at the install)" : "   the game goes to the LAN lobby on this map by itself", AutoSize = true, ForeColor = ColorTranslator.FromHtml("#9aa8b8") });
-        p.Controls.Add(Theme.Btn("▶  Start the game normally", () => Go(false)));
-        var fast = Theme.Check("Fast start: skip the intro movies and \"Press Start\" (both buttons)", Play.Fast, v => Play.Fast = v);
-        fast.ForeColor = Theme.Text; fast.Margin = new Padding(3, 8, 3, 4); p.Controls.Add(Look.Tip(fast, "The game skips the Activision / Bizarre movies, the Blur movie and the Press Start screen by itself. The Amax login box still needs you"));
-        p.Controls.Add(Theme.Btn("Not now", () => Go(null)));
+        void GoNormal() { f.Close(); StartNormal(); }
+        p.Controls.Add(Look.Tip(Theme.Btn("▶  Start Blur REBORN", () => Go(false)), "Blur REBORN.exe: your maps, cars and music, started normally (its own menus)"));
+        p.Controls.Add(Look.Tip(Theme.Btn("▶  Start normal Blur", GoNormal), "Blur.exe: the game's own maps and cars (online with everyone), with your power-up icons and race music if they were installed"));
         f.Controls.Add(p);
         f.KeyDown += (_, e) => { if (e.KeyCode == Keys.Escape) f.Close(); };
         LastPreview = f;
@@ -1048,6 +1059,7 @@ static class Program
         if (splash != null) { splash.Ready(); splashTh!.Join(15000); }
         if (test)
         {
+            if (Environment.GetEnvironmentVariable("BMB_ROBOT_SHOW") != "1") { f.Quiet = true; f.StartPosition = FormStartPosition.Manual; f.Location = MainForm.OffScreen; }
             string o = a[a.IndexOf(a.Contains("--selftest") ? "--selftest" : "--selftest2") + 1];
             f.Shown += async (_, _) =>
             {

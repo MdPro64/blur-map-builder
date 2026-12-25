@@ -1196,7 +1196,6 @@ Class {} ||| Класс {}
 Save the game car's model ||| Сохранить модель машины из игры
 Saving {}... ||| Сохранение {}...
 Cannot save the car: {} ||| Не удалось сохранить машину: {}
-Saved {} - open it in Blender. To use it as a body, delete the tyres and rims first. ||| Сохранено: {} - откройте в Blender. Чтобы использовать как кузов, сначала удалите шины и диски.
 MY OWN OTHER SOUNDS ||| МОИ ДРУГИЕ ЗВУКИ
 Supercharger whine ||| Вой нагнетателя
 Turbo spool ||| Раскрутка турбины
@@ -1656,7 +1655,6 @@ Start-up movies: back ||| Ролики при запуске: возвращен
 start-up movies: skipped ||| ролики при запуске: пропущены
 start-up movies: back ||| ролики при запуске: возвращены
 paint colours for imported bodies: still under work. An imported body keeps its own colours (from its .glb) ||| цвета краски для импортированных кузовов: ещё в разработке. Импортированный кузов сохраняет свои цвета (из его .glb)
-
 # ---- 3D tab: Sounds and Particles sub-tabs, Photo mode, key arrows (2.8)
 ♪ Sounds ||| ♪ Звуки
 ✺ Particles ||| ✺ Частицы
@@ -1903,7 +1901,6 @@ SETTINGS: the layout of the window, the windows, the language, updates, the keys
 Undo (Ctrl+Z) ||| Отменить (Ctrl+Z)
 📏 Scale ||| 📏 Масштаб
 Shows how big the car is in game: its length, width and height, and a person 1.78 m tall next to it ||| Показывает размер машины в игре: длину, ширину и высоту, и рядом человека ростом 1,78 м
-
 CUSTOM WHEELS ||| СВОИ КОЛЁСА
 Your own wheels (.glb) instead of the game's. They turn and steer like the game's. ||| Ваши колёса (.glb) вместо игровых. Они вращаются и поворачиваются, как игровые.
 ⇩ Wheel for all four (.glb) ||| ⇩ Колесо для всех четырёх (.glb)
@@ -2075,6 +2072,57 @@ More room is on: a full map may lag in the game - Ctrl+Z undoes ||| «Больш
 More objects and finer hills than the safe limits. Small models of your own that stand close together (trees, bushes) are joined at the build, which helps, but a full map can still lag in the game. If it lags, untick this or use fewer objects ||| Больше объектов и более точные холмы, чем в безопасных пределах. Ваши маленькие модели, стоящие рядом (деревья, кусты), при сборке объединяются, это помогает, но заполненная карта всё равно может тормозить. Если тормозит, снимите галочку или уменьшите число объектов
 ℹ front and rear wheels are different files: the rims show one plain colour. Use one .glb for all four wheels to see its pictures ||| ℹ у передних и задних колёс разные файлы: диски одного цвета. Возьмите один .glb для всех четырёх колёс, чтобы видеть его картинки
 ℹ the rim has too many triangles to show its pictures: it shows one plain colour. Make it smaller in Blender - Decimate ||| ℹ в диске слишком много треугольников для картинок: он будет одного цвета. Упростите его в Blender - Decimate
+♫ Music ||| ♫ Музыка
+Music ||| Музыка
+MUSIC ||| МУЗЫКА
+Blur REBORN settings: AI racers, power-up icons, your own race music ||| Настройки Blur REBORN: ИИ-гонщики, значки бонусов, своя музыка в гонках
+MUSIC: your own songs in the race music. Make a playlist, add songs, tick it, then Build + install ||| МУЗЫКА: свои песни в музыке гонок. Создайте плейлист, добавьте песни, отметьте его, затем Build + install
+BLUR REBORN  (normal Blur keeps its own songs) ||| BLUR REBORN  (обычный Blur оставляет свои песни)
+🎵  Playlists ||| 🎵  Плейлисты
+＋ New playlist ||| ＋ Новый плейлист
+📂 Open the music folder ||| 📂 Открыть папку с музыкой
+⟳ Refresh ||| ⟳ Обновить
+Keep the game's own 23 race songs in the mix ||| Оставить 23 песни самой игры в подборке
+Songs ||| Песни
+＋ Add songs ... ||| ＋ Добавить песни ...
+✕ Remove the song ||| ✕ Убрать песню
+📂 Open this playlist's folder ||| 📂 Открыть папку плейлиста
+✕ Delete the playlist ||| ✕ Удалить плейлист
+Drag songs from Explorer onto the list, or ＋ Add songs. Songs: .mp3, .m4a, .wma, .wav, .flac (whatever Windows can play). Each song is made as loud as the game's own and changed into the game's sound format once, at the first Build + install after you add it (a few seconds per song); later builds reuse it. ||| Перетащите песни из Проводника в список или нажмите ＋ Добавить песни. Песни: .mp3, .m4a, .wma, .wav, .flac (всё, что может воспроизвести Windows). Каждая песня делается такой же громкой, как песни игры, и один раз переводится в звуковой формат игры при первом Build + install после добавления (несколько секунд на песню); следующие сборки используют её снова.
+ℹ  Good to know ||| ℹ  Полезно знать
+• The songs go into the game's music file (cache\root_streaming.pak). The first time, the builder keeps a copy of the game's own file (Blur Map Builder\base\root_streaming.pak.original), so untick every playlist and Build + install to get the game's music back exactly. ||| • Песни попадают в музыкальный файл игры (cache\root_streaming.pak). В первый раз программа сохраняет копию файла игры (Blur Map Builder\base\root_streaming.pak.original): снимите все плейлисты и сделайте Build + install, чтобы вернуть музыку игры в точности.
+• Online, other players hear their own music: the songs are only on your PC. ||| • В сети другие игроки слышат свою музыку: песни есть только на вашем ПК.
+No playlist yet: press ＋ New playlist, or make folders of songs in the music folder. ||| Плейлистов пока нет: нажмите ＋ Новый плейлист или создайте папки с песнями в папке с музыкой.
+The race music: the game's own 23 songs (no playlist ticked) ||| Музыка гонок: 23 песни самой игры (плейлисты не отмечены)
+Saved. Build + install to put the music into Blur REBORN ||| Сохранено. Build + install, чтобы добавить музыку в Blur REBORN
+New playlist ||| Новый плейлист
+Name of the playlist: ||| Название плейлиста:
+Click a song in the list first ||| Сначала выберите песню в списке
+Delete the playlist ||| Удалить плейлист
+Your playlists in the race music (Music tab) ||| Ваши плейлисты в музыке гонок (вкладка Музыка)
+race music: not ticked - the music of the last install stays ||| музыка гонок: не отмечено - остаётся музыка прошлой установки
+Your own songs in the race music. A playlist is a folder of songs: tick the playlists you want, then Build + install. The songs play in a shuffled order (each once, then again; a new order at each Build + install), a banner shows the song when it starts, and you can skip to the next song in a race: L3 twice on a controller, or the 9 or 0 key (top row or number pad). ||| Свои песни в музыке гонок. Плейлист - это папка с песнями: отметьте нужные плейлисты, затем Собрать + установить. Песни играют в перемешанном порядке (каждая по разу, потом снова; новый порядок при каждой установке), при начале песни показывается её название, а в гонке можно переключить на следующую: L3 дважды на геймпаде или клавиша 9 или 0 (верхний ряд или цифровой блок).
+🔊  The game's effects on the sound ||| 🔊  Эффекты игры на звук
+Power-ups, crashes, being wrecked and low health change the sound (muffled, quieter, bit-crushed ...). ||| Бонусы, столкновения, разбитая машина и мало здоровья меняют звук (глуше, тише, с искажениями ...).
+On (as the game) ||| Вкл (как в игре)
+Partial (softer) ||| Частично (мягче)
+Off (no effect) ||| Выкл (без эффектов)
+• The next-track key and the banner are a small Amax plugin (amax\plugins\musicctl), put in by Build + install and taken out again when no playlist is ticked. ||| • Клавиша следующей песни и название песни - это небольшой плагин Amax (amax\plugins\musicctl): его ставит Собрать + установить и убирает, когда ни один плейлист не отмечен.
+• Made from Blur Music Pack by Ov3r-MAG1STR4L (github.com/Ov3r-MAG1STR4L/blur-music-pack), used with the author's permission. Thank you! ||| • Сделано на основе Blur Music Pack от Ov3r-MAG1STR4L (github.com/Ov3r-MAG1STR4L/blur-music-pack), с разрешения автора. Спасибо!
+Start Blur REBORN ||| Запустить Blur REBORN
+Start normal Blur ||| Запустить обычный Blur
+Blur.exe was not found in the game folder. ||| Blur.exe не найден в папке игры.
+Starting normal Blur ||| Запуск обычного Blur
+Blur REBORN.exe: your maps, cars and music, started normally (its own menus) ||| Blur REBORN.exe: ваши карты, машины и музыка, обычный запуск (свои меню)
+Blur.exe: the game's own maps and cars (online with everyone), with your power-up icons and race music if they were installed ||| Blur.exe: карты и машины самой игры (онлайн со всеми), с вашими значками бонусов и музыкой гонок, если они установлены
+Play this song (click again to stop) ||| Прослушать песню (нажмите ещё раз, чтобы остановить)
+BLUR REBORN + normal Blur (both get the same music; normal Blur shows the song names only with the tick below) ||| BLUR REBORN + обычный Blur (оба получают одну музыку; обычный Blur показывает названия песен только с галочкой ниже)
+Normal Blur: show the song names in its banner too ||| Обычный Blur: показывать названия песен и в его баннере
+Normal Blur checks its game files, so the names can't go into them: the builder unpacks normal Blur's own gamedata into the game folder (gamedata\) and sets cache\gamedata.pak aside (renamed .bmb_off), the way Blur Music Pack does it ||| Обычный Blur проверяет свои файлы, поэтому названия нельзя вписать в них: программа распаковывает собственные gamedata обычного Blur в папку игры (gamedata\) и откладывает cache\gamedata.pak (переименован в .bmb_off), как это делает Blur Music Pack
+   Untick it and Build + install to put normal Blur's own gamedata.pak back exactly. While it is on, normal Blur does not check its game files (only the song names are changed). ||| Снимите галочку и нажмите Build + install, чтобы точно вернуть собственный gamedata.pak обычного Blur. Пока она включена, обычный Blur не проверяет свои файлы (изменены только названия песен).
+🏁  Normal Blur (Blur.exe) ||| 🏁  Обычный Blur (Blur.exe)
+Normal Blur plays the same race music. Its banner shows the song names only with this tick: ||| Обычный Blur играет ту же музыку гонок. Его баннер показывает названия песен только с этой галочкой:
+Saved {} - open it in Blender. To use it as a body, delete the tyres and rims first. ||| Сохранено: {} - откройте в Blender. Чтобы использовать как кузов, сначала удалите шины и диски.
 This body may be too big for the car model: it has {} triangles and needs {} points, the safe limit is {} triangles and {} points.\n\nSome parts could be missing in the game (holes).\n\nMake it smaller in your 3D program first (Blender: Decimate modifier, to about {} triangles), or import it anyway? ||| Этот кузов может быть слишком большим для модели машины: в нём {} треугольников и нужно {} точек, безопасный предел: {} треугольников и {} точек.\n\nЧасть деталей может отсутствовать в игре (дыры).\n\nСначала уменьшите его в 3D-программе (Blender: модификатор Decimate, примерно до {} треугольников) или всё равно импортировать?
 ⚠ This body may be too big for the car model: {} points and {} triangles, the safe limit is {} points and {} triangles. Parts of it could be MISSING in game. Make the .glb smaller (Blender: Decimate) - to about {} triangles. ||| ⚠ Кузов может быть слишком большим для модели машины: {} точек и {} треугольников, безопасный предел: {} точек и {} треугольников. Части кузова могут ОТСУТСТВОВАТЬ в игре. Уменьшите .glb (Blender: Decimate) примерно до {} треугольников.
 ⇧ Export as .glb... ||| ⇧ Экспорт в .glb...
@@ -2087,3 +2135,10 @@ Best size: 512 x 460 (nearly square), see-through background. Other shapes keep 
 ✖ No flames ||| ✖ Без огня
 No exhaust flames at all, for an electric car ||| Никакого огня из выхлопа, для электромобиля
 No exhaust flames ||| Без огня из выхлопа
+Start Blur REBORN: your maps, cars and music. ||| Запустить Blur REBORN: ваши карты, машины и музыка.
+Start normal Blur: the game's own maps and cars (online with everyone). ||| Запустить обычный Blur: карты и машины самой игры (онлайн со всеми).
+⇩ Own mini icon (.png) ||| ⇩ Своя мини-иконка (.png)
+Your own picture as the car's small icon in the car list. Best: a .png of a side view with a see-through background (one colour shape: the game paints it in its own colour). ||| Ваша картинка как маленькая иконка машины в списке машин. Лучше всего: .png с видом сбоку и прозрачным фоном (одноцветный силуэт: игра красит его в свой цвет).
+can be knocked down ||| можно сбить
+Still under work: the game started slower without its movies. Off for now (the movies are put back at the next Build + install). ||| Ещё в работе: без роликов игра запускалась медленнее. Пока выключено (ролики вернутся при следующем Build + install).
+Skip the two start-up movies (faster testing) - still under work ||| Пропускать два стартовых ролика (быстрее тестировать) - ещё в работе

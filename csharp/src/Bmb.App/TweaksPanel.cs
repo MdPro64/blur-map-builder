@@ -59,7 +59,9 @@ public sealed class TweaksPanel : Panel
             var t = GameTweaks.Load(); t["skip_intro"] = v; GameTweaks.Save(t);
             _f.Say(Setup.RefreshIntro() ?? (v ? "Start-up movies: skipped (from the next game start)" : "Start-up movies: back"), Theme.Good);
         });
+        _skipIntro.Text = "Skip the two start-up movies (faster testing) - still under work"; _skipIntro.Enabled = false;
         col.Controls.Add(_skipIntro);
+        col.Controls.Add(Where("Still under work: the game started slower without its movies. Off for now (the movies are put back at the next Build + install).", Theme.Orange));
         col.Controls.Add(Hint("Renames the game's two start-up movies (UI\\movies\\atvi.bik and BizarreSplash.bik) to *.bmb_off; the game skips a movie it cannot open. Off puts them back. Normal Blur is affected too, so turn it off before playing normally if you want the movies. Close Blur before changing it."));
 
         // photo mode: a free camera

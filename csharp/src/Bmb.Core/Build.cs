@@ -12,7 +12,7 @@ public sealed class BuildOptions
 {
     public bool Dry; public bool NoCars; public bool NoRoot; public Action<string> Log = Console.WriteLine;
     /// the parts to update (an unticked one goes in as the last install had it - see Installed)
-    public bool Maps = true, Cars = true, Skins = true, Tweaks = true;
+    public bool Maps = true, Cars = true, Skins = true, Tweaks = true, Music = true;
     /// Maps not ticked: also take the maps of the last install out of the game
     public bool RemoveMaps;
     /// the world that was built (before ids were filled in): kept as the installed copy after a good install
@@ -784,7 +784,8 @@ public static class Build
         files.AddRange(HudIcons.RootFiles(n => src.Read(n), log));          // game tweaks: own power-up icons (menu)
         files.AddRange(HeldIcons.RootFiles(n => src.Read(n), log));         // (held, behind the car in the race)
         files.AddRange(RoadIcons.RootFiles(n => src.Read(n), _ => { }));    // and the pickups (also in boot.pak: the race reads some from each)
-        files.AddRange(Skins.BuildFiles(files, n => src.Read(n)!, log, Installed.SkinsFrom(opt)));      // the player's car skins, over whatever the build changed in those models
+        files.AddRange(Skins.BuildFiles(files, n => src.Read(n)!, log, Installed.SkinsFrom(opt)));
+        files.AddRange(Music.RootFiles());                     // the race music's controller (its bank: Music.Install)      // the player's car skins, over whatever the build changed in those models
         // a later entry replaces an earlier one of the same name (Python's dict)
         var uniq = new Dictionary<string, byte[]>();
         foreach (var (k, v) in files) uniq[k] = v;
@@ -931,6 +932,7 @@ public static class Build
         var raw = Installed.ForBuild(World.Load(), opt);
         opt.Built = Share.Copy(raw);
         var wld = World.AssignIds(raw);
+        Music.Make(log, opt.Music);          // the race music: its files for both packs (banner titles here, the rest in the root pack)
         ModelImport.Prepare(wld);
         JoinModels.Prepare(wld, log);
         EmitterSound.Prepare(wld, log);
@@ -971,6 +973,7 @@ public static class Build
         LocalHooks.GameFiles(f, locs.Count > 0);
         f["gamedata/xt/ui.bin"] = AddMapShapes(R("xt", "ui.bin"), locs.Select(lc => lc.Str("city_name")!.ToLowerInvariant()));
         f["gamedata/xt/loc/common.loc"] = Loc.Write(R("xt", "loc", "common.loc"), null, null);
+        if (Music.HudTexts() is { Count: > 0 } titles) f["gamedata/xt/loc/hud.loc"] = Loc.Write(R("xt", "loc", "hud.loc"), titles, null);   // the music banner's song titles
         int li = 0;
         foreach (var l in locs)
         {

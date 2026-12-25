@@ -77,11 +77,11 @@ public sealed partial class MainForm
         mouse_event(0x0004, 0, 0, 0, UIntPtr.Zero); await pump();
     }
 
-    static readonly string[] V2Tabs = { "2d", "3d", "land", "surface", "collision", "ai", "light", "", "car", "skins", "", "tweaks", "share" };
+    static readonly string[] V2Tabs = { "2d", "3d", "land", "surface", "collision", "ai", "light", "", "car", "skins", "", "tweaks", "music", "share" };
     /// Ctrl+1..9 as ProcessCmdKey really maps them (the other tabs have no Ctrl number)
     static readonly string[] V2CtrlKeys = { "2d", "3d", "land", "collision", "ai", "light", "surface", "car", "skins" };
     /// Tab / Shift+Tab walk through these
-    static readonly string[] V2Order = { "2d", "3d", "land", "surface", "collision", "ai", "light", "car", "skins", "tweaks", "share", "settings" };
+    static readonly string[] V2Order = { "2d", "3d", "land", "surface", "collision", "ai", "light", "car", "skins", "tweaks", "music", "share", "settings" };
 
     /// Tab = the next tab, dir -1 = the previous one
     void V2StepTab(int dir)

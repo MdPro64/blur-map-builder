@@ -809,7 +809,10 @@ public static class Skins
         var on = Normal ? OnNow() : new Dictionary<string, List<string>>();
         bool icons = GameTweaks.IconsNormal(GameTweaks.Load()) && PowerupIcons.Any();
         InstallNormalBoot(icons, log);
-        bool want = on.Count > 0 || icons;
+        try { Music.InstallNormalNames(log); }
+        catch (Exception e) when (e is IOException or UnauthorizedAccessException or InvalidDataException) { log("normal Blur song names: not done (" + e.Message + ")"); }
+        var music = Music.NormalFiles();                              // the race music (the same as REBORN's)
+        bool want = on.Count > 0 || icons || music.Count > 0;
         if (!want && !InNormalNow) return;
         string pack = NormalPack, tmp = pack + ".skins.tmp";
         Directory.CreateDirectory(Paths.Cache);
@@ -824,9 +827,10 @@ public static class Skins
                 files.AddRange(HeldIcons.RootFiles(n => orig.Read(n), log));
                 files.AddRange(RoadIcons.RootFiles(n => orig.Read(n), _ => { }));   // (also in its boot.pak)
             }
+            files.AddRange(music);
             step?.Invoke("Writing normal Blur's pack...");
             Pak.ReplaceFiles(Paths.RootOriginal, tmp, files);
-            log($"normal Blur: {(on.Count > 0 ? $"{on.Count} car(s) with your skin" : "no skins")}{(icons ? ", your power-up icons" : "")} in {pack}");
+            log($"normal Blur: {(on.Count > 0 ? $"{on.Count} car(s) with your skin" : "no skins")}{(icons ? ", your power-up icons" : "")}{(music.Count > 0 ? ", your race music" : "")} in {pack}");
         }
         else
         {
