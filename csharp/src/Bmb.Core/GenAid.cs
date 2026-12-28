@@ -103,7 +103,7 @@ public static class GenAid
             }
     }
 
-    static (double X, double Z, double W, double Fx, double Fz, double Lat)[] BandPoints(Road road, IList<(double Lo, double Hi)>? ranges = null)
+    internal static (double X, double Z, double W, double Fx, double Fz, double Lat)[] BandPoints(Road road, IList<(double Lo, double Hi)>? ranges = null)
     {
         int n = road.Count;
         var L = new List<(double X, double Z)>(n); var R = new List<(double X, double Z)>(n); var la = new List<double>(n); var ra = new List<double>(n);
@@ -125,6 +125,10 @@ public static class GenAid
         }
         return o;
     }
+
+    /// the height of a wide band's edge is the road edge's (a tilted road does not go on rising beside it)
+    static (double X, double Z, double W, double Fx, double Fz, double Lat)[] Flat(Road road, (double X, double Z, double W, double Fx, double Fz, double Lat)[] b)
+        => b.Select((q, i) => (q.X, q.Z, q.W, q.Fx, q.Fz, Math.Max(q.Lat, -road.WidthAt[i] / 2))).ToArray();
 
     static int ClearGate(int bas, IList<(int, int)>? avoid, int n, bool closed, int lo = 0, int? hi0 = null)
     {
@@ -172,15 +176,17 @@ public static class GenAid
         return o.ToArray();
     }
 
-    public static (byte[] Data, AidInfo Info) BuildPath(Road road, double y, IList<(double Lo, double Hi)>? corridor, (int Si, int Fi) lines, IList<AltRoute>? alts, IList<(int, int)>? avoid, IList<(double Lo, double Hi)>? band)
+    public static (byte[] Data, AidInfo Info) BuildPath(Road road, double y, IList<(double Lo, double Hi)>? corridor, (int Si, int Fi) lines, IList<AltRoute>? alts, IList<(int, int)>? avoid, IList<(double Lo, double Hi)>? band, bool wide = false)
     {
+        // wide = the map has its own safe area: the start / split / finish gates are as wide as it is, so a car beside the road still passes them
         double[] splits = { 1.0 / 3, 2.0 / 3 };
-        if (road.Closed) return BuildLoop(road, y, splits, corridor, lines, alts, avoid, band);
+        if (road.Closed) return BuildLoop(road, y, splits, corridor, lines, alts, avoid, band, wide);
         int n = road.Count;
         int startAt = lines.Si - GateLead, finishFromEnd = n - GatePoints - (lines.Fi - GateLead);
         var lanes = Lanes();
         var H = road.Height;
         var roadBand = BandPoints(road); var aiBand = BandPoints(road, corridor); var logicBand = BandPoints(road, band);
+        if (wide) { logicBand = Flat(road, logicBand); roadBand = logicBand; }
         List<byte[]> Pts(string kind, int first, int count)
         {
             var o = new List<byte[]>(count);
@@ -226,13 +232,14 @@ public static class GenAid
         return (Finish(recs, n, lists), info);
     }
 
-    static (byte[], AidInfo) BuildLoop(Road road, double y, double[] splits, IList<(double Lo, double Hi)>? corridor, (int Si, int Fi) lines, IList<AltRoute>? alts, IList<(int, int)>? avoid, IList<(double Lo, double Hi)>? band)
+    static (byte[], AidInfo) BuildLoop(Road road, double y, double[] splits, IList<(double Lo, double Hi)>? corridor, (int Si, int Fi) lines, IList<AltRoute>? alts, IList<(int, int)>? avoid, IList<(double Lo, double Hi)>? band, bool wide)
     {
         var lanes = Lanes();
         int n = road.Count;
         var H = road.Height;
         int si = (int)Py.Mod(lines.Si, n);
         var roadBand = BandPoints(road); var aiBand = BandPoints(road, corridor); var logicBand = BandPoints(road, band);
+        if (wide) { logicBand = Flat(road, logicBand); roadBand = logicBand; }
         byte[] Pt(string kind, (double X, double Z, double W, double Fx, double Fz, double Lat)[] b, int i)
         {
             i = (int)Py.Mod(i, n);

@@ -643,6 +643,57 @@ public static class CarGlb
         return (m.Select(q => (q.M, q.El, q.S)).ToList(), r);
     }
 
+    /// the light-cover glass parts swap their room (points + indices) with trim parts of the same layout until the glass fits; returns how
+    /// many swapped. Only where a part's data lies changes: the glass stays the game's own glass part, drawn in the see-through pass.
+    static int LendToCovers(byte[] d, ModelInfo M, List<MeshRow> meshes, List<(MeshInfo M, int S)> rooms, int points, int tris, int most)
+    {
+        var covers = meshes.Where(r => r.S >= 0 && r.El.StartsWith("e_headlightcover", StringComparison.OrdinalIgnoreCase) && M.FxFiles[r.M.Material].StartsWith("veh_glass", StringComparison.OrdinalIgnoreCase))
+                           .OrderByDescending(r => r.M.Data1[0].VCount).ToList();
+        double needP = points / 0.9, needI = 2.4 * tris;
+        double p = covers.Sum(r => r.M.Data1[0].VCount), i = covers.Sum(r => IndexRoom(r.M));
+        var free = rooms.ToList(); int done = 0;
+        foreach (var c in covers)
+        {
+            if (done >= most || (p >= needP && i >= needI)) break;
+            int cp = c.M.Data1[0].VCount, ci = IndexRoom(c.M);
+            var can = free.Where(r => r.S == c.S && r.M.Definition == c.M.Definition && r.M.FaceStream == c.M.FaceStream && r.M.FaceType == c.M.FaceType && r.M.Data1.Count == c.M.Data1.Count
+                                      && r.M.VOffset.Count == c.M.VOffset.Count && r.M.Data1[0].VCount > cp && IndexRoom(r.M) > ci).OrderBy(r => r.M.Data1[0].VCount).ToList();
+            if (can.Count == 0) break;
+            int k = can.FindIndex(r => p - cp + r.M.Data1[0].VCount >= needP && i - ci + IndexRoom(r.M) >= needI);
+            var t = can[k >= 0 ? k : can.Count - 1];
+            p += t.M.Data1[0].VCount - cp; i += IndexRoom(t.M) - ci;
+            for (int l = 0; l < c.M.Data1.Count; l++) SwapBytes(d, c.M.Data1At[l], t.M.Data1At[l], 16);
+            for (int l = 0; l < c.M.VOffset.Count; l++) SwapBytes(d, c.M.VOffsetAt[l], t.M.VOffsetAt[l], 4);
+            free.RemoveAll(r => r.M == t.M); done++;
+        }
+        return done;
+    }
+
+    static void SwapBytes(byte[] d, int a, int b, int n) { for (int i = 0; i < n; i++) (d[a + i], d[b + i]) = (d[b + i], d[a + i]); }
+
+    /// the same triangles with the points of each small cube moved onto one of them (one on the open edge first, so a window keeps its
+    /// outline); triangles that shrink to nothing are gone
+    internal static double[] Coarser(double[] tri, double cell)
+    {
+        static (long, long, long) K(double[] t, int i, double s) => ((long)Math.Floor(t[3 * i] / s), (long)Math.Floor(t[3 * i + 1] / s), (long)Math.Floor(t[3 * i + 2] / s));
+        int n = tri.Length / 3;
+        var fine = new (long, long, long)[n]; for (int i = 0; i < n; i++) fine[i] = ((long)Math.Round(tri[3 * i] / 1e-4), (long)Math.Round(tri[3 * i + 1] / 1e-4), (long)Math.Round(tri[3 * i + 2] / 1e-4));
+        var edge = new Dictionary<((long, long, long), (long, long, long)), int>();
+        for (int t = 0; t + 2 < n; t += 3)
+            for (int k = 0; k < 3; k++) { var a = fine[t + k]; var b = fine[t + (k + 1) % 3]; var e = a.CompareTo(b) < 0 ? (a, b) : (b, a); edge[e] = edge.GetValueOrDefault(e) + 1; }
+        var open = new HashSet<(long, long, long)>(); foreach (var (e, c) in edge) if (c == 1) { open.Add(e.Item1); open.Add(e.Item2); }
+        var one = new Dictionary<(long, long, long), (int I, bool Open)>();
+        for (int i = 0; i < n; i++) { var k = K(tri, i, cell); bool o = open.Contains(fine[i]); if (!one.TryGetValue(k, out var h) || (o && !h.Open)) one[k] = (i, o); }
+        var outp = new List<double>(tri.Length);
+        for (int t = 0; t + 2 < n; t += 3)
+        {
+            int a = one[K(tri, t, cell)].I, b = one[K(tri, t + 1, cell)].I, c = one[K(tri, t + 2, cell)].I;
+            if (fine[a] == fine[b] || fine[b] == fine[c] || fine[a] == fine[c]) continue;
+            foreach (int v in new[] { a, b, c }) { outp.Add(tri[3 * v]); outp.Add(tri[3 * v + 1]); outp.Add(tri[3 * v + 2]); }
+        }
+        return outp.ToArray();
+    }
+
     internal static int IndexRoom(MeshInfo m)
     {
         var d = m.Data1;
@@ -669,14 +720,31 @@ public static class CarGlb
 
     static byte[] Box6(double[] v) { var o = new byte[24]; for (int i = 0; i < 6; i++) B.Put(o, 4 * i, (float)v[i]); return o; }
 
+    /// the imported body in the container model. Glass takes room from the trim parts: when the rest of the body then no longer fits, it is
+    /// made again with less room for the glass (the glass gets coarser instead)
     public static byte[] GlbModel(Pak root, JObj car, string glbPath, Action<string> log)
     {
+        List<string>? best = null; byte[]? made = null; int least = int.MaxValue;
+        var raw = CarModel.ReadGlbBody(glbPath, log);
+        foreach (int lend in new[] { 4, 1, 0 })
+        {
+            var lines = new List<string>();
+            var d = GlbModelTry(root, car, raw, lines.Add, lend, out int missing, out int lent);
+            if (missing < least) { least = missing; best = lines; made = d; }
+            if (missing == 0 || lent == 0) break;
+        }
+        foreach (var l in best!) log(l);
+        return made!;
+    }
+
+    static byte[] GlbModelTry(Pak root, JObj car, CarModel.Body raw, Action<string> log, int lend, out int missing, out int lent)
+    {
+        lent = 0;
         var data = (byte[])CarModel.ModelBytes(root, CarModel.ModelPath(Container)).Clone();
         var M = CpModel.Read(data);
         GlassElement = null; GlassFrom = null; AlphaElement = null;
         var (meshes, rooms) = Rooms(M);
         int vroom = rooms.Sum(r => r.M.Data1[0].VCount), iroom = rooms.Sum(r => IndexRoom(r.M));
-        var raw = CarModel.ReadGlbBody(glbPath, log);
         var fitted = CarModel.FitGlb(raw, CarModel.ReadGameCar(root, CarModel.FitCar(car)), CarModel.FitOf(car));
         // three groups of triangles: glass (see-through or named glass in the .glb), the body's paint + decals, and the rest (trim)
         int nt = fitted.Length / 9;
@@ -704,8 +772,17 @@ public static class CarGlb
             var cm = meshes.Where(r => r.S >= 0 && r.El.StartsWith("e_headlightcover", StringComparison.OrdinalIgnoreCase) && M.FxFiles[r.M.Material].StartsWith("veh_glass", StringComparison.OrdinalIgnoreCase)).ToList();
             var (gt0, gu0, _) = Pick(IsGlass);
             int need = WeldUv(gt0, new double[gu0.Length]).Pts.Length / 3, have = cm.Sum(r => r.M.Data1[0].VCount);
-            if (cm.Count > 0 && need <= have * 0.9) coverMeshes = cm;
-            else log($"   (glass: {need} points do not fit the game's {have}-point light-cover glass - the old glass part is used)");
+            if (cm.Count > 0)
+            {
+                lent = LendToCovers(data, M, meshes, rooms, need, nGlass, lend);
+                if (lent > 0)
+                {
+                    M = CpModel.Read(data); (meshes, rooms) = Rooms(M);
+                    cm = meshes.Where(r => r.S >= 0 && r.El.StartsWith("e_headlightcover", StringComparison.OrdinalIgnoreCase) && M.FxFiles[r.M.Material].StartsWith("veh_glass", StringComparison.OrdinalIgnoreCase)).ToList();
+                    log($"   glass: {need} points, the light-cover glass holds {have}: {lent} of its parts swapped room with trim parts (now {cm.Sum(r => r.M.Data1[0].VCount)})");
+                }
+                coverMeshes = cm;
+            }
         }
         bool useCovers = coverMeshes.Count > 0;
         var glassRoom = nGlass > 0 && !useCovers ? GlassRoom(data, M, meshes, rooms, nGlass, log) : null;
@@ -793,8 +870,20 @@ public static class CarGlb
         {
             var (ctri, cuv, _) = Pick(CoverSel);
             var (cp, cu, cf) = WeldUv(ctri, new double[cuv.Length]);     // the covers look at one texel (uv 0,0), like the game's own
-            var used = new List<(MeshInfo M, int S)>();
-            int cn = Place(data, M, meshes, coverMeshes.OrderByDescending(r => r.M.Data1[0].VCount).Select(r => (r.M, r.S)).ToList(), cp, cu, cf, clear: false, usedRooms: used);
+            var order = coverMeshes.OrderByDescending(r => r.M.Data1[0].VCount).Select(r => (r.M, r.S)).ToList();
+            var used = new List<(MeshInfo M, int S)>(); int cn = 0, whole = cf.Count;
+            // too fine for the room: points closer together than this become one (no holes, a slightly coarser window)
+            foreach (double cell in new[] { 0, 0.01, 0.015, 0.02, 0.03, 0.04, 0.06, 0.09, 0.13 })
+            {
+                if (cell > 0) { var few = Coarser(ctri, cell); (cp, cu, cf) = WeldUv(few, new double[few.Length / 3 * 2]); }
+                if (cell < 0.13 && cp.Length / 3 > order.Sum(r => r.M.Data1[0].VCount)) continue;
+                var trial = (byte[])data.Clone(); used.Clear();
+                cn = Place(trial, M, meshes, order, cp, cu, cf, clear: false, usedRooms: used);
+                if (cn < cf.Count && cell < 0.13) continue;
+                data = trial;
+                if (cell > 0) log($"   glass: {whole} triangles were too fine for the room, made coarser: {cf.Count} (points within {100 * cell:0.#} cm)");
+                break;
+            }
             foreach (var u in used) CoverUsed.Add(u.M);
             log($"   glass: {cf.Count} triangles in the game's own headlight-cover glass meshes (real see-through pass): {cn} placed in {used.Count} meshes{(cn < cf.Count ? $" - {cf.Count - cn} did not fit (holes in the glass)" : "")}");
             pts = pts.Concat(cp).ToArray();
@@ -808,6 +897,7 @@ public static class CarGlb
             log($"   glass: {gf.Count} triangles, {gplaced} placed in a part with the game's windscreen glass (see-through){(gplaced < gf.Count ? $" - {gf.Count - gplaced} did not fit (holes in the glass)" : "")}");
             pts = pts.Concat(gp).ToArray();
         }
+        missing = faces.Count - placed;
         if (placed < faces.Count)
             log($"   WARNING: the body model ({Container}) has room for only part of this body - {faces.Count - placed} of its {faces.Count} triangles are missing (holes). Make the .glb smaller (Blender: Decimate) - the Custom car tab says to about how many triangles.");
         // wheel spots, only for the boxes
@@ -820,6 +910,8 @@ public static class CarGlb
         // the glass sits in light-cover parts the game only shows within 10 m of the camera, and some body triangles in interior parts it
         // only shows within 20 m: with the chase camera at about that distance they came and went while driving
         ShowFar(data, M, bodyRooms.Select(r => r.M).Concat(CoverUsed), log);
+        var buried = meshes.Where(r => CarModel.Kind(r.El) == "light" && !CoverUsed.Contains(r.M)).Select(r => r.M).ToHashSet();
+        ShowAllSides(data, M, buried.Contains, log);
         HideLights(data, M, meshes, log);
         GrowBoxes(data, M, pts, extra, log);
         PutTexture(data, raw.Image, log, clear: glassRoom != null && CarModel.ClearGlass(car));
@@ -1187,6 +1279,28 @@ public static class CarGlb
             B.Put(d, p, 0x7E800000u); done++;
         }
         if (done > 0) log?.Invoke($"   {done} part(s) the game hides at 10 - 50 m are now drawn at any distance");
+        return done;
+    }
+
+    /// A car model holds a table: for 512 viewing directions (16 around x 8 heights x 4 distances) which parts can be seen from there. It was
+    /// made for the game car's own shape, so parts that now hold something else (windows, body) vanished from some sides. Here the parts
+    /// are switched on for every direction; skip = parts that stay as they are. Returns how many parts were off from some side, -1 = no table.
+    internal static int ShowAllSides(byte[] d, ModelInfo M, Func<MeshInfo, bool>? skip, Action<string>? log)
+    {
+        int at = BoundsAt(d, M), n = M.MeshInfos.Count, cells = 512, done = 0;
+        int p = at < 0 ? -1 : at + 36 * n + 16;       // after the parts' boxes: two empty lists, then this table
+        bool ok = p > 0 && p + 24 + 2 * cells <= d.Length && B.I32(d, p) == 0x14152 && B.I32(d, p + 4) == cells && B.I32(d, p + 8) == 0x4152 && B.I32(d, p + 12) == cells;
+        int q = p + 16 + 2 * cells, size = ok ? B.I32(d, q) : 0, len = ok ? B.I32(d, q + 8) : 0;
+        ok = ok && size >= (n + 7) / 8 && size < 4096 && B.I32(d, q + 4) == 0x4152 && len > 0 && len % size == 0 && q + 12 + len <= d.Length;
+        if (!ok) { log?.Invoke("   (the table of which parts are seen from which side was not found: some parts may vanish from some sides)"); return -1; }
+        for (int k = 0; k < n; k++)
+        {
+            if (skip != null && skip(M.MeshInfos[k])) continue;
+            bool off = false;
+            for (int row = q + 12 + k / 8; row < q + 12 + len; row += size) { byte b = (byte)(d[row] | 1 << k % 8); off |= b != d[row]; d[row] = b; }
+            if (off) done++;
+        }
+        if (done > 0) log?.Invoke($"   {done} part(s) the game hides from some sides are now drawn from every side");
         return done;
     }
 

@@ -1283,7 +1283,7 @@ One file for another player: a map, a car or skins ||| Один файл для 
 ⇅ Export / Import ||| ⇅ Экспорт / Импорт
 EXPORT / IMPORT ||| ЭКСПОРТ / ИМПОРТ
 Export / Import ||| Экспорт / Импорт
-Make ONE file to give to another player. They press Import here and everything it needs is put in place. Then Build + install. ||| Сделайте ОДИН файл для другого игрока. Он нажимает здесь Импорт, и всё нужное встаёт на место. Затем Build + install.
+Make ONE file to give to another player. They press Import here and everything it needs is put in place. Then Build + install. You can also drag such a file from Explorer onto the map builder. ||| Сделайте ОДИН файл для другого игрока. Он нажимает здесь Импорт, и всё нужное встаёт на место. Затем Build + install. Такой файл можно и просто перетащить из Проводника в окно программы.
 🗺  A map  (.blurmap) ||| 🗺  Карта  (.blurmap)
 The map you have open, with its menu picture, minimap, your 3D models on it and its location's lighting + sky picture. ||| Открытая карта с картинкой меню, мини-картой, вашими 3D-моделями на ней и освещением + небом её локации.
 This map: ||| Эта карта:
@@ -2090,7 +2090,7 @@ Songs ||| Песни
 ✕ Delete the playlist ||| ✕ Удалить плейлист
 Drag songs from Explorer onto the list, or ＋ Add songs. Songs: .mp3, .m4a, .wma, .wav, .flac (whatever Windows can play). Each song is made as loud as the game's own and changed into the game's sound format once, at the first Build + install after you add it (a few seconds per song); later builds reuse it. ||| Перетащите песни из Проводника в список или нажмите ＋ Добавить песни. Песни: .mp3, .m4a, .wma, .wav, .flac (всё, что может воспроизвести Windows). Каждая песня делается такой же громкой, как песни игры, и один раз переводится в звуковой формат игры при первом Build + install после добавления (несколько секунд на песню); следующие сборки используют её снова.
 ℹ  Good to know ||| ℹ  Полезно знать
-• The songs go into the game's music file (cache\root_streaming.pak). The first time, the builder keeps a copy of the game's own file (Blur Map Builder\base\root_streaming.pak.original), so untick every playlist and Build + install to get the game's music back exactly. ||| • Песни попадают в музыкальный файл игры (cache\root_streaming.pak). В первый раз программа сохраняет копию файла игры (Blur Map Builder\base\root_streaming.pak.original): снимите все плейлисты и сделайте Build + install, чтобы вернуть музыку игры в точности.
+• The songs go into the game's music file (cache\root_streaming.pak). The first time, the builder keeps a copy of the game's own file (Blur Map Builder\base\root_streaming.pak.original), so untick every playlist, set the main menu music back to the game's own and Build + install to get the game's music back exactly. ||| • Песни попадают в музыкальный файл игры (cache\root_streaming.pak). В первый раз программа сохраняет копию файла игры (Blur Map Builder\base\root_streaming.pak.original): снимите все плейлисты, верните в главном меню музыку самой игры и сделайте Build + install, чтобы вернуть музыку игры в точности.
 • Online, other players hear their own music: the songs are only on your PC. ||| • В сети другие игроки слышат свою музыку: песни есть только на вашем ПК.
 No playlist yet: press ＋ New playlist, or make folders of songs in the music folder. ||| Плейлистов пока нет: нажмите ＋ Новый плейлист или создайте папки с песнями в папке с музыкой.
 The race music: the game's own 23 songs (no playlist ticked) ||| Музыка гонок: 23 песни самой игры (плейлисты не отмечены)
@@ -2142,3 +2142,81 @@ Your own picture as the car's small icon in the car list. Best: a .png of a side
 can be knocked down ||| можно сбить
 Still under work: the game started slower without its movies. Off for now (the movies are put back at the next Build + install). ||| Ещё в работе: без роликов игра запускалась медленнее. Пока выключено (ролики вернутся при следующем Build + install).
 Skip the two start-up movies (faster testing) - still under work ||| Пропускать два стартовых ролика (быстрее тестировать) - ещё в работе
+🎮  In the game ||| 🎮  В игре
+next song (top row or number pad; on a controller: press the left stick twice) ||| следующая песня (верхний ряд или цифровой блок; на геймпаде: дважды нажать левый стик)
+music off / on again (top row or number pad). On again starts the same song from its beginning ||| выключить / снова включить музыку (верхний ряд или цифровой блок). При включении та же песня начинается сначала
+No music in the race? In the game open Options > Audio and set “Licensed Soundtrack” to On. When it is Off, the game plays no race music at all. ||| Нет музыки в гонке? В игре откройте Настройки > Звук и включите «Licensed Soundtrack». Если он выключен, музыки в гонках нет совсем.
+📁 Use my own folder ... ||| 📁 Моя папка ...
+Play the songs of any folder on this PC (its subfolders too) where they are: nothing is copied ||| Песни из любой папки этого ПК (и её подпапок) играют прямо оттуда: ничего не копируется
+Choose the folder with your songs ||| Выберите папку с песнями
+folder not found ||| папка не найдена
+Use my own folder ||| Моя папка
+The songs in the builder's own music folder are playlists already ||| Песни в папке музыки самой программы уже являются плейлистами
+No songs in that folder (.mp3, .m4a, .wma, .wav, .flac) ||| В этой папке нет песен (.mp3, .m4a, .wma, .wav, .flac)
+There are more than {} songs in that folder and its subfolders. The game has no room for that many: choose a smaller folder. ||| В этой папке и её подпапках больше {} песен. Столько в игру не поместится: выберите папку поменьше.
+Playlist “{}” plays the {} song(s) of that folder (ticked). Build + install to hear them ||| Плейлист «{}» играет песни этой папки: {} (отмечен). Build + install, чтобы их услышать
+This playlist plays your own folder: put the songs into that folder, then press ⟳ Refresh ||| Этот плейлист играет вашу папку: положите песни в неё и нажмите ⟳ Обновить
+{} song(s) taken out of the playlist. The files stay in your folder ||| Убрано из плейлиста песен: {}. Файлы остались в вашей папке
+Playlist “{}” removed. Your folder and its songs are untouched ||| Плейлист «{}» убран. Ваша папка и песни не тронуты
+{}. That may be too many: the game's music file has room for about 180 songs ||| {}. Возможно, это слишком много: в файле музыки игры есть место примерно для 180 песен
+race music: the folder of the playlist {} is not there now, its songs are left out: {} ||| музыка гонок: папки плейлиста {} сейчас нет, её песни пропущены: {}
+Import this into the map builder? ||| Импортировать это в программу?
+⇩ Import ||| ⇩ Импортировать
+Don't import ||| Не импортировать
+Replace mine ||| Заменить мои
+Keep mine, add only what I don't have ||| Оставить мои, добавить только то, чего у меня нет
+Map: {} ||| Карта: {}
+Car: {} ||| Машина: {}
+Skins: {} ||| Скины: {}
+Power-up icons: {} ||| Значки бонусов: {}
+You have a map with this name: this one is added as a copy, yours stays ||| У вас уже есть карта с таким именем: эта добавится как копия, ваша останется
+You have a car with this name: this one is added as a copy, yours stays ||| У вас уже есть машина с таким именем: эта добавится как копия, ваша останется
+Added as a new map ||| Добавится как новая карта
+Added as a new car ||| Добавится как новая машина
+{} picture(s). It would REPLACE {} of your own pictures on this car ||| Картинок: {}. ЗАМЕНИТ ваших картинок на этой машине: {}
+{} picture(s), nothing of yours is replaced ||| Картинок: {}, ничего вашего не заменяется
+It would REPLACE your own picture of {} power-up(s) ||| ЗАМЕНИТ ваши картинки бонусов: {}
+Nothing of yours is replaced ||| Ничего вашего не заменяется
+Can't import: {} ||| Нельзя импортировать: {}
+not a file the map builder can import (.blurmap, .blurcar, .blurskin, .blurpowerups, .glb) ||| программа не может импортировать такой файл (.blurmap, .blurcar, .blurskin, .blurpowerups, .glb)
+3D model: {} ||| 3D-модель: {}
+{} triangles, {} x {} x {} m (wide x long x high) ||| Треугольников: {}, {} x {} x {} м (ширина x длина x высота)
+A new custom car with this body ||| Новая своя машина с этим кузовом
+The body of my car “{}” ||| Кузов моей машины «{}»
+The wheels of my car “{}” (all four) ||| Колёса моей машины «{}» (все четыре)
+Reading the 3D model {}: a big one takes some seconds ||| Чтение 3D-модели {}: большая займёт несколько секунд
+An object for the map (3D tab) ||| Объект для карты (вкладка 3D)
+Nothing imported ||| Ничего не импортировано
+Imported {}, not imported: {} ||| Импортировано: {}, не импортировано: {}
+Imported {} file(s). Build + install to have them in the game ||| Импортировано файлов: {}. Build + install, чтобы они появились в игре
+Safe area ||| Безопасная зона
+SAFE AREA ||| БЕЗОПАСНАЯ ЗОНА
+Beside the road ||| Рядом с дорогой
+How far a car can leave the road before the game puts it back. Click beside the road = the area reaches to there; drag a point to change it, right click deletes it ||| Как далеко машина может съехать с дороги, прежде чем игра вернёт её обратно. Щелчок рядом с дорогой = зона доходит до этого места; точку можно перетащить, правый щелчок удаляет её
+click beside the road: how far a car can go there ||| щёлкните рядом с дорогой: как далеко машина может там заехать
+Safe area: click beside the road: a car can go that far there before the game puts it back; drag the points, right click deletes one ||| Безопасная зона: щёлкните рядом с дорогой: машина сможет заехать там так далеко, прежде чем игра вернёт её; точки можно перетаскивать, правый щелчок удаляет точку
+How far a car can leave the road before the game puts it back. ||| Как далеко машина может съехать с дороги, прежде чем игра вернёт её обратно.
+How far a car can leave the road before the game puts it back. Safe area tool (O): click beside the road to make it wider or narrower there. ||| Как далеко машина может съехать с дороги, прежде чем игра вернёт её обратно. Инструмент «Безопасная зона» (O): щёлкните рядом с дорогой, чтобы сделать её там шире или уже.
+{} point(s) of your own: drag them with the Safe area tool (O), right click = delete ||| Ваших точек: {}. Перетаскивайте их инструментом «Безопасная зона» (O), правый щелчок = удалить
+The road side walls are on: cars can't get off the road. Turn them off above to use the safe area. ||| Боковые стены дороги включены: машины не могут съехать с дороги. Чтобы пользоваться безопасной зоной, выключите их выше.
+◌ Safe area tool (O) ||| ◌ Безопасная зона (O)
+Here a car can go {} m beside the road ||| Здесь машина может отъехать от дороги на {} м
+Safe area point deleted ||| Точка безопасной зоны удалена
+Safe area: back to the road itself ||| Безопасная зона: снова только сама дорога
+this is not a .blurcar file ||| это не файл .blurcar
+no map inside (map.json missing) ||| внутри нет карты (нет map.json)
+9  or  0 ||| 9  или  0
+Import ||| Импорт
+🏠  Main menu music ||| 🏠  Музыка главного меню
+Your songs in the game's menus and lobbies too. They play one after another, shuffled. The title screen (press start) keeps the game's own music. ||| Ваши песни и в меню и лобби игры. Они играют одна за другой в случайном порядке. На заставке (нажмите старт) остаётся музыка самой игры.
+The game's own menu music ||| Музыка меню самой игры
+The same songs as the race music ||| Те же песни, что и в гонках
+Playlist “{}” ||| Плейлист «{}»
+The race music after Build + install: {} songs ({} yours + the game's 23), shuffled ||| Музыка гонок после «Собрать + установить»: песен {} (ваших {} + 23 песни самой игры), в случайном порядке
+The race music after Build + install: {} songs ({} yours), shuffled ||| Музыка гонок после «Собрать + установить»: песен {} (ваших {}), в случайном порядке
+Songs in “{}” ||| Песни плейлиста «{}»
+Songs in “{}”  ·  {} ||| Песни плейлиста «{}»  ·  {}
+{} songs  ·  {} MB ||| Песен: {}  ·  {} МБ
+{} song  ·  {} MB ||| Песен: {}  ·  {} МБ
+📁  {} songs  ·  {} MB ||| 📁  Песен: {}  ·  {} МБ
+📁  {} song  ·  {} MB ||| 📁  Песен: {}  ·  {} МБ

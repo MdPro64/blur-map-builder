@@ -137,7 +137,7 @@ public sealed partial class MainForm
         ["insert"] = "click near the road to put a point into it", ["row"] = "click on the road to place a row of power-ups", ["single"] = "click to place one power-up (keys 1-8 = its type)",
         ["erase"] = "click a point or power-up to delete it", ["branch"] = "click on the road, then beside it, then on the road again",
         ["split"] = "click on the road where the split starts, then where it ends", ["measure"] = "click A, then B: the distance between them",
-        ["wall"] = "click points for a wall, Enter = done",
+        ["wall"] = "click points for a wall, Enter = done", ["area"] = "click beside the road: how far a car can go there",
     };
 
     // ---- the tool bar ---------------------------------------------------------------------------------------
@@ -147,7 +147,7 @@ public sealed partial class MainForm
         V1Chip Tool(string key)
         {
             var (l, hk) = MapView.ToolInfo[key];
-            string icon = key switch { "select" => "⬉", "move" => "✥", "add" => "✚", "insert" => "⤓", "row" => "•••", "single" => "●", "erase" => "✖", "branch" => "↱", "split" => "‖", "wall" => "▮", _ => "⇔" };
+            string icon = key switch { "select" => "⬉", "move" => "✥", "add" => "✚", "insert" => "⤓", "row" => "•••", "single" => "●", "erase" => "✖", "branch" => "↱", "split" => "‖", "wall" => "▮", "area" => "◌", _ => "⇔" };
             var c = new V1Chip(icon, key switch { "row" => "Row", "single" => "Single", "split" => "Split", _ => l }, hk);
             c.CheckedChanged += (_, _) => { if (c.Checked && !_settingTool) SetTool(key); };
             if (!_tools.TryGetValue(key, out var lst)) _tools[key] = lst = new();
@@ -175,7 +175,7 @@ public sealed partial class MainForm
         _v1Snap.CheckedChanged += (_, _) => { if (!_v1Sync) _snapBox.Checked = _v1Snap.Checked; };
         _snapBox.CheckedChanged += (_, _) => { _v1Sync = true; _v1Snap.Checked = _snapBox.Checked; _v1Sync = false; };
         Look.Tip(_v1Snap, "Snap points to a 10 m grid");
-        var last = Group("", Tool("measure"), Look.Tip(Tool("wall"), "Draw a solid wall you don't see in game (e.g. around your own map). Erase tool: click a wall to delete it"), _v1Snap, Look.Tip(Theme.Btn("⛶ Fit", FitNow), "Show the whole map (F)"), Theme.Icon("❔", Help, "Short help for this tab (F1)"));
+        var last = Group("", Tool("measure"), Look.Tip(Tool("wall"), "Draw a solid wall you don't see in game (e.g. around your own map). Erase tool: click a wall to delete it"), Look.Tip(Tool("area"), "How far a car can leave the road before the game puts it back. Click beside the road = the area reaches to there; drag a point to change it, right click deletes it"), _v1Snap, Look.Tip(Theme.Btn("⛶ Fit", FitNow), "Show the whole map (F)"), Theme.Icon("❔", Help, "Short help for this tab (F1)"));
         last.Controls[0].Visible = false;
         _lightPanel.SizeChanged += (_, _) => { if (TestV1 && Mode == "light" && IsHandleCreated && (Math.Abs(_lightPanel.ClientSize.Width - _lightLastW) > 40 || Math.Abs(_lightPanel.ClientSize.Height - _lightLastH) > 60)) BeginInvoke(LightBuild); };       // the page is laid out for the width it really has
         _v1Bar = f;

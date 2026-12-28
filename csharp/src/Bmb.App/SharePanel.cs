@@ -22,7 +22,7 @@ public sealed class SharePanel : Panel
         var col = new FlowLayoutPanel { FlowDirection = FlowDirection.TopDown, AutoSize = true, WrapContents = false, BackColor = Theme.Bg, Dock = DockStyle.Top };
         Controls.Add(col);
         col.Controls.Add(new Label { Text = "EXPORT / IMPORT", AutoSize = true, ForeColor = Theme.Head, Font = new Font("Segoe UI", 14f, FontStyle.Bold) });
-        col.Controls.Add(Hint("Make ONE file to give to another player. They press Import here and everything it needs is put in place. Then Build + install."));
+        col.Controls.Add(Hint("Make ONE file to give to another player. They press Import here and everything it needs is put in place. Then Build + install. You can also drag such a file from Explorer onto the map builder."));
 
         // a map
         col.Controls.Add(Head("🗺  A map  (.blurmap)"));
@@ -133,10 +133,13 @@ public sealed class SharePanel : Panel
     void ImportCar()
     {
         string? path = _f.PickFile("Import a car from another player", "Blur car|*" + Packs.CarExt + "|All files|*.*");
-        if (path == null) return;
+        if (path != null) ImportCar(path);
+    }
+    public bool ImportCar(string path)
+    {
         JObj car;
         try { car = Packs.ImportCar(path); }
-        catch (Exception e) when (e is ImportProblem or IOException or UnauthorizedAccessException or FormatException or InvalidCastException) { _f.Msg("Import", "Could not import this file:\n" + e.Message); return; }
+        catch (Exception e) when (e is ImportProblem or IOException or UnauthorizedAccessException or FormatException or InvalidCastException) { _f.Msg("Import", "Could not import this file:\n" + e.Message); return false; }
         // a free name (24 letters at most), and a game car can only be replaced by one car
         var names = Cars().Select(c => c.Str("name")).ToHashSet();
         string bas = (car.Str("name") ?? "car"); bas = bas[..Math.Min(20, bas.Length)];
@@ -157,6 +160,7 @@ public sealed class SharePanel : Panel
         Refresh2();
         _car.SelectedIndex = Math.Max(0, Cars().Count - 1);
         _f.Say($"Imported the car '{name}'{note}. See it in the Custom car tab; Build + install to drive it.", note.Length > 0 ? Theme.Warn : Theme.Good);
+        return true;
     }
 
     void ExportSkins()
@@ -172,14 +176,18 @@ public sealed class SharePanel : Panel
     void ImportSkins()
     {
         string? path = _f.PickFile("Import skins from another player", "Blur skins|*" + Packs.SkinExt + "|All files|*.*");
-        if (path == null) return;
+        if (path != null) ImportSkins(path, false);
+    }
+    public bool ImportSkins(string path, bool keepMine)
+    {
         try
         {
-            var (car, n) = Packs.ImportSkins(path);
+            var (car, n) = Packs.ImportSkins(path, keepMine);
             Refresh2();
             _f.Say($"Imported {n} skin picture(s) of the {Skins.Nice(car)}. See them in the Car skins tab; Build + install (or Build skins) to see them in game.", Theme.Good);
+            return true;
         }
-        catch (Exception e) when (e is ImportProblem or IOException or UnauthorizedAccessException or InvalidDataException or FormatException or InvalidCastException) { _f.Msg("Import", "Could not import this file:\n" + e.Message); }
+        catch (Exception e) when (e is ImportProblem or IOException or UnauthorizedAccessException or InvalidDataException or FormatException or InvalidCastException) { _f.Msg("Import", "Could not import this file:\n" + e.Message); return false; }
     }
 
     void ExportIcons()
@@ -194,12 +202,16 @@ public sealed class SharePanel : Panel
     void ImportIcons()
     {
         string? path = _f.PickFile("Import power-up icons from another player", "Blur power-up icons|*" + Packs.IconExt + "|All files|*.*");
-        if (path == null) return;
+        if (path != null) ImportIcons(path, false);
+    }
+    public bool ImportIcons(string path, bool keepMine)
+    {
         try
         {
-            var got = Packs.ImportIcons(path);
+            var got = Packs.ImportIcons(path, keepMine);
             _f.Say($"Imported the power-up icons: {string.Join(", ", got)}. See them in the Game tweaks tab; Build + install to see them in game.", Theme.Good);
+            return true;
         }
-        catch (Exception e) when (e is ImportProblem or IOException or UnauthorizedAccessException or InvalidDataException or FormatException or InvalidCastException) { _f.Msg("Import", "Could not import this file:\n" + e.Message); }
+        catch (Exception e) when (e is ImportProblem or IOException or UnauthorizedAccessException or InvalidDataException or FormatException or InvalidCastException) { _f.Msg("Import", "Could not import this file:\n" + e.Message); return false; }
     }
 }

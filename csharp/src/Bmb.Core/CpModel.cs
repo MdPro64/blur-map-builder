@@ -34,7 +34,7 @@ public sealed class ElementInfo { public string Name = ""; public double[] Box =
 public sealed class TexInfo { public string Name = ""; public int W, H, Mips, Off, Len; public uint Dxt; }
 public sealed class VStreamInfo { public int Bytes, Count, Start, Length; public List<(int Type, int Channel, int Sub)> Def = new(); public List<int> Offs = new(); }
 public sealed class FStreamInfo { public int Start, Count, Length; }
-public sealed class MeshInfo { public int Material, Definition, FaceType, FaceStream, Object, MaterialAt; public List<(int FaceOff, int FaceCount, int VOff, int VCount)> Data1 = new(); public List<int> VOffset = new(), VStream = new(); }
+public sealed class MeshInfo { public int Material, Definition, FaceType, FaceStream, Object, MaterialAt, FaceStreamAt; public List<int> Data1At = new(), VOffsetAt = new(); public List<(int FaceOff, int FaceCount, int VOff, int VCount)> Data1 = new(); public List<int> VOffset = new(), VStream = new(); }
 
 public static class CpModel
 {
@@ -241,10 +241,10 @@ public static class CpModel
             r.Ad(); r.Ad(8); r.Ad(); r.Ad(8);
             r.Ad(4 * 8);
             int n1 = r.Int();
-            for (int j = 0; j < n1; j++) { r.Ad(); int a = r.Int(), b = r.Int(), c = r.Int(), d = r.Int(); mi.Data1.Add((a, b, c, d)); }
+            for (int j = 0; j < n1; j++) { r.Ad(); mi.Data1At.Add(r.P); int a = r.Int(), b = r.Int(), c = r.Int(), d = r.Int(); mi.Data1.Add((a, b, c, d)); }
             r.Ad();
             int n2 = r.Int();
-            for (int j = 0; j < n2; j++) { r.Ad(); mi.VStream.Add(r.Int()); r.Ad(4); mi.VOffset.Add(r.Int()); r.Ad(4); r.Ad(); r.Ad(8); }   // VStream: which vertex block
+            for (int j = 0; j < n2; j++) { r.Ad(); mi.VStream.Add(r.Int()); r.Ad(4); mi.VOffsetAt.Add(r.P); mi.VOffset.Add(r.Int()); r.Ad(4); r.Ad(); r.Ad(8); }   // VStream: which vertex block
             m.MeshInfos.Add(mi);
         }
         m.SecAt = r.SecAt;

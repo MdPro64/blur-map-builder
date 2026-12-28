@@ -466,14 +466,17 @@ public sealed class CarPanel : Panel
     {
         if (Car() == null) return;
         string? path = _f.PickFile("Car wheel (.glb)", "glTF binary|*.glb");
-        if (path == null) return;
+        if (path != null) ImportWheel(which, path);
+    }
+    public bool ImportWheel(string which, string path)
+    {
+        if (Car() == null) return false;
         WheelShape sh;
         try { sh = CarWheels.Shape(path, new JObj()); }
-        catch (Exception e) when (e is not OutOfMemoryException) { _f.Say("This .glb can't be used: " + e.Message); return; }
+        catch (Exception e) when (e is not OutOfMemoryException) { _f.Say("This .glb can't be used: " + e.Message); return false; }
         string folder = Path.Combine(Paths.Tracks, "cars");
         Directory.CreateDirectory(folder);
-        string name = Path.GetFileName(path), dst = Path.Combine(folder, name);
-        if (!string.Equals(Path.GetFullPath(path), Path.GetFullPath(dst), StringComparison.OrdinalIgnoreCase)) File.Copy(path, dst, true);
+        string name = CopyIn(folder, path, Car());
         Edit(q =>
         {
             if (which != "rear") { q["wheel_glb"] = name; q["wheel_fit"] = null; }
@@ -491,6 +494,7 @@ public sealed class CarPanel : Panel
                 if (IsDisposed || t.Result == null) return;
                 _wheelNote.Text = t.Result; _wheelNote.ForeColor = t.Result[0] == 'ℹ' ? Theme.Warn : Theme.Bad;
             }, TaskScheduler.FromCurrentSynchronizationContext());
+        return true;
     }
 
     void ShowWheels(JObj c)
@@ -1244,24 +1248,43 @@ public sealed class CarPanel : Panel
         var c0 = Car();
         if (c0 == null) return;
         string? path = _f.PickFile("Car body (.glb)", "glTF binary|*.glb");
-        if (path == null) return;
+        if (path != null) ImportBody(path);
+    }
+    /// the .glb copied into the map builder's cars folder; another car already uses a different file of that name = a new name, so that car keeps its own
+    string CopyIn(string folder, string path, JObj? mine)
+    {
+        string name = Path.GetFileName(path), stem = Path.GetFileNameWithoutExtension(path);
+        bool Taken(string n) => Cars().OfType<JObj>().Any(o => o != mine && new[] { "body_glb", "wheel_glb", "wheel_glb_r" }.Any(k => string.Equals(o.Str(k), n, StringComparison.OrdinalIgnoreCase)));
+        bool Same(string f) => string.Equals(Path.GetFullPath(f), Path.GetFullPath(path), StringComparison.OrdinalIgnoreCase)
+                               || (new FileInfo(f).Length == new FileInfo(path).Length && File.ReadAllBytes(f).AsSpan().SequenceEqual(File.ReadAllBytes(path)));
+        for (int i = 2; File.Exists(Path.Combine(folder, name)) && !Same(Path.Combine(folder, name)) && Taken(name); i++) name = $"{stem}_{i}.glb";
+        string dst = Path.Combine(folder, name);
+        if (!File.Exists(dst) || !Same(dst)) File.Copy(path, dst, true);
+        return name;
+    }
+
+    /// newCar: into a new custom car (made only when the file is good), else into the car picked in the list
+    public bool ImportBody(string path, bool newCar = false)
+    {
         int n;
         try { n = CarModel.ReadGlbBody(path).Tri.Length / 9; }
-        catch (Exception e) when (e is not OutOfMemoryException) { _f.Say("This .glb can't be used: " + e.Message); return; }
+        catch (Exception e) when (e is not OutOfMemoryException) { _f.Say("This .glb can't be used: " + e.Message); return false; }
         // the real room check (the body car's model), not a fixed number: warn only when it does not fit
         bool fits = true; int p = 0, t = 0, target = 0; (int P, int T) max = default;
         try { fits = CarUi.Fits(CarGlb.Container, path); (p, t) = CarUi.Need(path); max = CarUi.Limit(CarGlb.Container); target = CarUi.TrisTarget(CarGlb.Container, path); }
         catch (Exception e) when (e is not OutOfMemoryException) { }
-        if (!fits && _f.Msg("Car body", $"This body may be too big for the car model: it has {t} triangles and needs {p} points, the safe limit is {max.T} triangles and {max.P} points.\n\nSome parts could be missing in the game (holes).\n\nMake it smaller in your 3D program first (Blender: Decimate modifier, to about {target} triangles), or import it anyway?", MessageBoxButtons.YesNo) != DialogResult.Yes) return;
+        if (!fits && _f.Msg("Car body", $"This body may be too big for the car model: it has {t} triangles and needs {p} points, the safe limit is {max.T} triangles and {max.P} points.\n\nSome parts could be missing in the game (holes).\n\nMake it smaller in your 3D program first (Blender: Decimate modifier, to about {target} triangles), or import it anyway?", MessageBoxButtons.YesNo) != DialogResult.Yes) return false;
         string folder = Path.Combine(Paths.Tracks, "cars");
         Directory.CreateDirectory(folder);
-        string name = Path.GetFileName(path), dst = Path.Combine(folder, name);
-        if (!string.Equals(Path.GetFullPath(path), Path.GetFullPath(dst), StringComparison.OrdinalIgnoreCase)) File.Copy(path, dst, true);
+        string name = CopyIn(folder, path, newCar ? null : Car());
+        if (newCar) Add();
+        if (Car() == null) return false;
         Set("body_glb", name);
         var c = Car()!;
         string msg = $"Body imported: {name} ({n} triangles), on {c.Str("base")!.Replace('_', ' ')}";
         if (!CarUi.Fits(CarGlb.Container, GlbPath(c))) msg +=" - TOO BIG for it: see the warning under the fit buttons";
         _f.Say(msg);
+        return true;
     }
 
     void Fit(string? key, double d)

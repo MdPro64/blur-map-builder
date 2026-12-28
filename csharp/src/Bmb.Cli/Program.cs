@@ -434,15 +434,27 @@ switch (cmd)
         foreach (var l in CarSound.Dump(args.Skip(3), gp.Read(@"\gamedata\xt\amax.bin")!)) Console.WriteLine(l);
         break;
     }
+    case "menusongs":       // menusongs IN_CONTROLLER.dat OUT.dat WAVE...: own songs in the main menu, only the controller file (test only)
+    {
+        var j = new Music.Jboa(File.ReadAllBytes(args[1])); Music.MenuSongs(j, args.Skip(3).ToList()); File.WriteAllBytes(args[2], j.Build());
+        break;
+    }
     case "music-install":   // music-install GAME MAPS WORK: only the race music's install step (the test of Music.Install on a copy)
     {
         Paths.Init(args[1], args[2], args[3]);
         Music.Install(s => Console.WriteLine($"{sw.Elapsed.TotalSeconds,7:0.00}  {s}"));
         break;
     }
-    case "install":         // install GAME: what the app's Build + install does (cars get their number first, as when the app loads the world)
+    case "playtarget":      // playtarget GAME MAPS MAP on|off: the map a custom LAN race opens on (what the Play window writes)
     {
-        Paths.Init(args[1]);
+        Paths.Init(args[1], args[2]);
+        var w0 = World.Load();
+        foreach (var l in w0.Objs("locations")) foreach (var m in l.Objs("maps")) if (m.Str("name") == args[3]) Console.WriteLine(Play.WriteQuickstart(w0, l, m, args[4] == "on") ?? "written: " + args[3]);
+        break;
+    }
+    case "install":         // install GAME [MAPS WORK]: what the app's Build + install does (cars get their number first, as when the app loads the world)
+    {
+        Paths.Init(args[1], args.Length > 3 ? args[2] : null, args.Length > 3 ? args[3] : null);
         var w0 = World.Load();
         if (CarNetId.PinAll(w0)) { World.Save(w0); Console.WriteLine("cars got their own number (world saved)"); }
         var opt = new BuildOptions { Log = s => Console.WriteLine($"{sw.Elapsed.TotalSeconds,7:0.00}  {s}") };
@@ -1733,7 +1745,7 @@ switch (cmd)
         foreach (var r in meshes)
         {
             string lay = r.S >= 0 ? string.Join(" ", M.VStreams[r.S].Def.Select(q => $"{q.Type}/{q.Channel}/{q.Sub}")) : "?";
-            Console.WriteLine($"{r.El,-34} {CarModel.Kind(r.El),-6} fx {M.FxFiles[r.M.Material],-28} v {r.M.Data1[0].VCount,5} f {r.M.Data1[0].FaceCount,5} lods {r.M.Data1.Count} stream {r.S} [{lay}]{(rooms.Any(q => q.M == r.M) ? "  ROOM" : "")}");
+            Console.WriteLine($"{r.El,-34} {CarModel.Kind(r.El),-6} fx {M.FxFiles[r.M.Material],-28} v {r.M.Data1[0].VCount,5} f {r.M.Data1[0].FaceCount,5} lods {r.M.Data1.Count} stream {r.S} [{lay}]{(rooms.Any(q => q.M == r.M) ? "  ROOM" : "")}  at {(r.M.VOffset.Count > 0 ? r.M.VOffset[0] : -1)}+{r.M.Data1[0].VOff} faces {r.M.FaceStream}:{r.M.Data1[0].FaceOff} def {r.M.Definition} type {r.M.FaceType}");
         }
         // the windscreen vs the stream-3 trim parts: vertex declaration, and the first points' uv + last 4 bytes
         foreach (var r in meshes.Where(r => r.S == 3 && (r.El.StartsWith("e_window") || r.El is "e_exterior" or "e_interior")).OrderBy(r => r.El.StartsWith("e_window") ? 0 : 1).Take(4))
@@ -1835,6 +1847,33 @@ switch (cmd)
         }
         var tg = GameTex.Get("tarmacplain02_diff", 512);
         if (tg != null) { double s = 0; for (int i = 0; i < tg.Px.Length; i++) s += tg.Px[i]; Console.WriteLine($"tarmacplain02 mean {s / tg.Px.Length:0.0}"); }
+        break;
+    }
+    case "safearea":        // safearea GAME MAPS: every map's safe area at several sizes: folded edges (must be 0), widths, time (look only)
+    {
+        Paths.Init(args[1], args[2]);
+        static JObj P(double x, double z, double c = 0) { var o = new JObj { ["x"] = x, ["z"] = z }; if (c > 0) o["corner"] = c; return o; }
+        var maps = World.Load().Objs("locations").SelectMany(l => l.Objs("maps")).ToList();
+        maps.Add(new JObj { ["name"] = "(hairpins)", ["width"] = 40.0, ["points"] = new List<object?> { P(0, 0), P(600, 0, 30), P(600, 90, 30), P(0, 90, 30), P(0, 180, 30), P(600, 180, 30), P(600, 600) } });
+        maps.Add(new JObj { ["name"] = "(crossing)", ["width"] = 40.0, ["points"] = new List<object?> { P(0, 0), P(800, 0), P(800, 400), P(400, 400), P(400, -500) } });
+        foreach (var m in maps)
+        {
+            var r = Road.ForMap(m); if (r == null) continue;
+            int Folds(List<(double X, double Z)> e) { int c = 0; for (int i = 0; i + 1 < r.Count; i++) { var (fx, fz) = r.Forward(i); if ((e[i + 1].X - e[i].X) * fx + (e[i + 1].Z - e[i].Z) * fz < -0.05) c++; } return c; }
+            var line = $"{m.Str("name"),-24} {r.Count,5} pts:";
+            foreach (double ex in new[] { 0.0, 10, 40, 150, -1 })
+            {
+                var c = (JObj)Json.Parse(Json.Dumps(m, -1))!; if (ex >= 0) c["safe_area"] = new JObj { ["extra"] = ex };
+                else { var l = new List<object?>(); for (double s = 60; s < r.Length; s += 170) { var q = r.At(s, (l.Count % 2 == 0 ? 1 : -1) * (r.WAt(s) / 2 + 15 + 25 * (l.Count % 5))); l.Add(P(q.X, q.Z)); } c["safe_area"] = new JObj { ["points"] = l }; }
+                var net = Network.Get(c, r); var t0 = System.Diagnostics.Stopwatch.StartNew();
+                var band = SafeArea.Widen(r, c, net.LogicBand(net.AltRoutes(Fe.GroundY))); long ms = t0.ElapsedMilliseconds;
+                var (el, er) = SafeArea.Outline(r, c, net.LogicBand(net.AltRoutes(Fe.GroundY)));
+                double less = Enumerable.Range(0, r.Count).Max(i => Math.Max(band[i].Lo + r.WidthAt[i] / 2, r.WidthAt[i] / 2 - band[i].Hi));
+                var w = band.Select(q => q.Hi - q.Lo).OrderBy(q => q).ToList();
+                line += $"  [{(ex < 0 ? "points" : ex.ToString("0"))}: w {w[0]:0}/{w[w.Count / 2]:0}/{w[^1]:0} folds {Folds(el) + Folds(er)}{(less > 0.01 ? " NARROWER THAN THE ROAD" : "")} {ms} ms]";
+            }
+            Console.WriteLine(line);
+        }
         break;
     }
     case "roadline":        // roadline GAME MAPS OUT.json: every map's road centre every 10 m (s, x, z, heading, width) (look only)

@@ -11,7 +11,7 @@ public sealed class MusicPanel : Panel
     readonly MainForm _f;
     readonly FlowLayoutPanel _lists;
     readonly ListBox _songs;
-    readonly Label _songsHead, _sum;
+    readonly Label _songsHead, _sum; readonly Button _addBtn; readonly ComboBox _menu; readonly List<string> _menuKeys = new();
     CheckBox _originals = null!, _normalNames = null!;
     readonly List<RadioButton> _fx = new();
     string? _sel;                                  // the playlist whose songs are shown
@@ -29,9 +29,25 @@ public sealed class MusicPanel : Panel
                               "The songs play in a shuffled order (each once, then again; a new order at each Build + install), a banner shows the song when it starts, " +
                               "and you can skip to the next song in a race: L3 twice on a controller, or the 9 or 0 key (top row or number pad)."));
 
+        col.Controls.Add(Head("🎮  In the game"));
+        foreach (var (k, what) in new[]
+        {
+            ("9  or  0", "next song (top row or number pad; on a controller: press the left stick twice)"),
+            ("8", "music off / on again (top row or number pad). On again starts the same song from its beginning"),
+        })
+        {
+            var kr = Row();
+            kr.Controls.Add(new Label { Text = k, AutoSize = false, Size = new Size(70, 24), TextAlign = ContentAlignment.MiddleCenter, BackColor = Theme.Panel2, ForeColor = Color.White, Font = Theme.Bold, Margin = new Padding(3, 2, 8, 2) });
+            kr.Controls.Add(new Label { Text = what, AutoSize = true, ForeColor = Theme.Text, Margin = new Padding(0, 6, 0, 0) });
+            col.Controls.Add(kr);
+        }
+        col.Controls.Add(new Label { Text = "No music in the race? In the game open Options > Audio and set “Licensed Soundtrack” to On. When it is Off, the game plays no race music at all.",
+                                     AutoSize = true, MaximumSize = new Size(900, 0), ForeColor = Theme.Warn, Margin = new Padding(3, 6, 0, 2) });
+
         col.Controls.Add(Head("🎵  Playlists"));
         var bar = Row();
         bar.Controls.Add(Theme.Btn("＋ New playlist", NewPlaylist, Theme.Blue));
+        bar.Controls.Add(Look.Tip(Theme.Btn("📁 Use my own folder ...", UseFolder, Theme.Blue), "Play the songs of any folder on this PC (its subfolders too) where they are: nothing is copied"));
         bar.Controls.Add(Theme.Btn("📂 Open the music folder", () => OpenFolder(Music.Dir)));
         bar.Controls.Add(Theme.Btn("⟳ Refresh", Refresh2));
         col.Controls.Add(bar);
@@ -39,6 +55,11 @@ public sealed class MusicPanel : Panel
         col.Controls.Add(_lists);
         _originals = Theme.Check("Keep the game's own 23 race songs in the mix", true, v => Change(m => m["originals"] = v));
         col.Controls.Add(_originals);
+        col.Controls.Add(Head("🏠  Main menu music"));
+        col.Controls.Add(Hint("Your songs in the game's menus and lobbies too. They play one after another, shuffled. The title screen (press start) keeps the game's own music."));
+        _menu = Theme.Combo(420); _menu.DropDownStyle = ComboBoxStyle.DropDownList; _menu.Margin = new Padding(3, 4, 3, 4);
+        _menu.SelectedIndexChanged += (_, _) => { int i = _menu.SelectedIndex; if (!_loading && i >= 0) Change(m => m["menu"] = _menuKeys[i]); };
+        col.Controls.Add(_menu);
         col.Controls.Add(Head("🏁  Normal Blur (Blur.exe)"));
         col.Controls.Add(Hint("Normal Blur plays the same race music. Its banner shows the song names only with this tick:"));
         _normalNames = Theme.Check("Normal Blur: show the song names in its banner too", false, v => Change(m => m["normal_names"] = v));
@@ -61,9 +82,9 @@ public sealed class MusicPanel : Panel
         _songsHead = Head("Songs");
         col.Controls.Add(_songsHead);
         var sbar = Row();
-        sbar.Controls.Add(Theme.Btn("＋ Add songs ...", AddSongs, Theme.Blue));
+        sbar.Controls.Add(_addBtn = Theme.Btn("＋ Add songs ...", AddSongs, Theme.Blue));
         sbar.Controls.Add(Theme.Btn("✕ Remove the song", RemoveSong));
-        sbar.Controls.Add(Theme.Btn("📂 Open this playlist's folder", () => { if (_sel != null) OpenFolder(Music.PlaylistDir(_sel)); }));
+        sbar.Controls.Add(Theme.Btn("📂 Open this playlist's folder", () => { if (_sel != null) OpenFolder(Music.LinkOf(_sel) ?? Music.PlaylistDir(_sel)); }));
         sbar.Controls.Add(Theme.Btn("✕ Delete the playlist", DeletePlaylist));
         col.Controls.Add(sbar);
         _songs = new ListBox { Width = 640, Height = 240, BackColor = Theme.Field, ForeColor = Theme.Text, BorderStyle = BorderStyle.FixedSingle, Font = Theme.Ui, IntegralHeight = false, SelectionMode = SelectionMode.MultiExtended,
@@ -79,7 +100,7 @@ public sealed class MusicPanel : Panel
 
         col.Controls.Add(Head("ℹ  Good to know"));
         col.Controls.Add(Hint("• The songs go into the game's music file (cache\\root_streaming.pak). The first time, the builder keeps a copy of the game's own file " +
-                              "(Blur Map Builder\\base\\root_streaming.pak.original), so untick every playlist and Build + install to get the game's music back exactly."));
+                              "(Blur Map Builder\\base\\root_streaming.pak.original), so untick every playlist, set the main menu music back to the game's own and Build + install to get the game's music back exactly."));
         col.Controls.Add(Hint("• Online, other players hear their own music: the songs are only on your PC."));
         col.Controls.Add(Hint("• The next-track key and the banner are a small Amax plugin (amax\\plugins\\musicctl), put in by Build + install and taken out again when no playlist is ticked."));
         col.Controls.Add(Hint("• Made from Blur Music Pack by Ov3r-MAG1STR4L (github.com/Ov3r-MAG1STR4L/blur-music-pack), used with the author's permission. Thank you!"));
@@ -170,7 +191,9 @@ public sealed class MusicPanel : Panel
                 mm["playlists"] = l.Cast<object?>().ToList();
             });
             var lb = new Label { Text = name, AutoSize = true, Location = new Point(32, 8), ForeColor = Color.White, Font = Theme.Bold, BackColor = Color.Transparent };
-            var info = new Label { Text = $"{songs.Count} song{(songs.Count == 1 ? "" : "s")}  ·  {bytes / 1048576.0:0} MB", AutoSize = true, Location = new Point(360, 9), ForeColor = ColorTranslator.FromHtml("#9aa8b8"), BackColor = Color.Transparent };
+            string? link = Music.LinkOf(name);
+            if (link != null) Look.Tip(lb, link);
+            var info = new Label { Text = link != null && !Directory.Exists(link) ? "folder not found" : (link != null ? "📁  " : "") + $"{songs.Count} song{(songs.Count == 1 ? "" : "s")}  ·  {bytes / 1048576.0:0} MB", AutoSize = true, Location = new Point(360, 9), ForeColor = ColorTranslator.FromHtml("#9aa8b8"), BackColor = Color.Transparent };
             void Pick(object? _, EventArgs __) { _sel = nm; Refresh2(); }
             row.Click += Pick; lb.Click += Pick; info.Click += Pick;
             row.Controls.Add(cb); row.Controls.Add(lb); row.Controls.Add(info);
@@ -178,12 +201,19 @@ public sealed class MusicPanel : Panel
         }
         _lists.ResumeLayout();
         _originals.Checked = Music.Originals(m);
+        _menu.Items.Clear(); _menuKeys.Clear();
+        void MenuItem(string key, string text) { _menuKeys.Add(key); _menu.Items.Add(Lang.T(text)); }
+        MenuItem("", "The game's own menu music"); MenuItem(Music.MenuRace, "The same songs as the race music");
+        foreach (var name in lists) MenuItem(name, $"Playlist “{name}”");
+        _menu.SelectedIndex = Math.Max(0, _menuKeys.IndexOf(Music.MenuPick(m)));
         _normalNames.Checked = Music.NormalNames(m);
         foreach (var rb in _fx) rb.Checked = (string)rb.Tag! == Music.EffectsMode(m);
         StopSong();
         _songs.Items.Clear(); _paths.Clear();
+        _addBtn.Visible = _sel == null || Music.LinkOf(_sel) == null;       // a folder of the player's own: songs are put into that folder itself
         _songsHead.Text = _sel == null ? "Songs" : $"Songs in “{_sel}”";
         if (_sel != null) foreach (var s in Music.Songs(_sel)) { _songs.Items.Add(Path.GetFileName(s)); _paths.Add(s); }
+        if (_sel != null && Music.LinkOf(_sel) is { } lk) _songsHead.Text += "  ·  " + lk;
         _loading = false;
         ShowSum();
     }
@@ -191,12 +221,42 @@ public sealed class MusicPanel : Panel
     void ShowSum()
     {
         var m = Music.Load();
-        var own = Music.Wanted(m);
+        // (the build leaves out songs that are there twice by their content; here the name and the size are enough, so big folders stay quick)
+        var own = Music.Chosen(m).SelectMany(Music.Songs).DistinctBy(f => (Path.GetFileName(f).ToLowerInvariant(), new FileInfo(f).Length)).ToList();
         bool orig = Music.Originals(m);
-        if (own.Count == 0) { _sum.Text = "The race music: the game's own 23 songs (no playlist ticked)"; _sum.ForeColor = ColorTranslator.FromHtml("#9aa8b8"); return; }
+        string pick = Music.MenuPick(m);
+        int all = pick is "" or Music.MenuRace ? own.Count : own.Concat(Music.Songs(pick)).DistinctBy(f => (Path.GetFileName(f).ToLowerInvariant(), new FileInfo(f).Length)).Count();
+        const string TooMany = ". That may be too many: the game's music file has room for about 180 songs";
+        if (own.Count == 0) { _sum.Text = "The race music: the game's own 23 songs (no playlist ticked)" + (all > Music.FolderMax ? TooMany : ""); _sum.ForeColor = all > Music.FolderMax ? Theme.Warn : ColorTranslator.FromHtml("#9aa8b8"); return; }
         int n = own.Count + (orig ? Music.OriginalSongs : 0);
         _sum.Text = $"The race music after Build + install: {n} songs ({own.Count} yours{(orig ? " + the game's 23" : "")}), shuffled";
         _sum.ForeColor = Theme.Good;
+        if (all > Music.FolderMax) { _sum.Text += TooMany; _sum.ForeColor = Theme.Warn; }
+    }
+
+    /// a playlist that plays a folder where it is
+    void UseFolder()
+    {
+        string? dir = _f.PickFolder("Choose the folder with your songs");
+        if (dir == null) return;
+        if (Path.GetFullPath(dir).StartsWith(Path.GetFullPath(Music.Dir), StringComparison.OrdinalIgnoreCase)) { _f.Say("The songs in the builder's own music folder are playlists already", Theme.Warn); return; }
+        var found = Music.SongsIn(dir, Music.FolderMax + 1);
+        if (found.Count == 0) { _f.Say("No songs in that folder (.mp3, .m4a, .wma, .wav, .flac)", Theme.Warn); return; }
+        if (found.Count > Music.FolderMax) { _f.Msg("Use my own folder", $"There are more than {Music.FolderMax} songs in that folder and its subfolders. The game has no room for that many: choose a smaller folder."); return; }
+        var taken = Music.Playlists().ToHashSet(StringComparer.OrdinalIgnoreCase);
+        string bas = new DirectoryInfo(dir).Name.Trim('\\', ':', ' '); if (bas.Length == 0) bas = "My folder";
+        string name = bas; for (int k = 2; taken.Contains(name); k++) name = $"{bas} ({k})";
+        var m = Music.Load(); Music.Link(m, name, dir);
+        var l = Music.Chosen(m); l.Add(name); m["playlists"] = l.Cast<object?>().ToList(); Music.Save(m);
+        _sel = name; Refresh2();
+        _f.Say($"Playlist “{name}” plays the {found.Count} song(s) of that folder (ticked). Build + install to hear them", Theme.Good);
+    }
+
+    /// songs can't be put into a folder of the player's own from here
+    bool Linked()
+    {
+        if (_sel == null || Music.LinkOf(_sel) == null) return false;
+        _f.Say("This playlist plays your own folder: put the songs into that folder, then press ⟳ Refresh", Theme.Warn); return true;
     }
 
     void NewPlaylist()
@@ -217,6 +277,7 @@ public sealed class MusicPanel : Panel
     void AddSongs()
     {
         if (_sel == null) { NewPlaylist(); if (_sel == null) return; }
+        if (Linked()) return;
         var files = _f.PickFiles($"Songs for the playlist “{_sel}”", "Songs|" + string.Join(";", Music.Ext.Select(e => "*" + e)) + "|All files|*.*");
         if (files == null || files.Length == 0) return;
         Add(files);
@@ -224,7 +285,7 @@ public sealed class MusicPanel : Panel
 
     public void Add(IEnumerable<string> files)
     {
-        if (_sel == null) return;
+        if (_sel == null || Linked()) return;
         string d = Music.PlaylistDir(_sel);
         Directory.CreateDirectory(d);
         int n = 0; var bad = new List<string>();
@@ -249,6 +310,14 @@ public sealed class MusicPanel : Panel
     void RemoveSong()
     {
         if (_sel == null || _songs.SelectedItems.Count == 0) { _f.Say("Click a song in the list first", Theme.Warn); return; }
+        if (Music.LinkOf(_sel) != null)
+        {
+            var files = _songs.SelectedIndices.Cast<int>().Select(i => _paths[i]).ToList();
+            var m = Music.Load(); Music.LeaveOut(m, _sel, files); Music.Save(m);
+            Refresh2();
+            _f.Say($"{files.Count} song(s) taken out of the playlist. The files stay in your folder", Theme.Good);
+            return;
+        }
         var names = _songs.SelectedItems.Cast<string>().ToList();
         foreach (var nm in names) ToBin(Path.Combine(Music.PlaylistDir(_sel), nm));
         Refresh2();
@@ -258,6 +327,13 @@ public sealed class MusicPanel : Panel
     void DeletePlaylist()
     {
         if (_sel == null) return;
+        if (Music.LinkOf(_sel) != null)
+        {
+            string nm = _sel; var mm = Music.Load(); Music.Unlink(mm, nm); Music.Save(mm);
+            _sel = null; Refresh2();
+            _f.Say($"Playlist “{nm}” removed. Your folder and its songs are untouched", Theme.Good);
+            return;
+        }
         if (_f.Msg("Delete the playlist", $"Move the playlist “{_sel}” and its {Music.Songs(_sel).Count} song(s) to the Recycle Bin?", MessageBoxButtons.YesNo) != DialogResult.Yes) return;
         string d = Music.PlaylistDir(_sel), gone = _sel;
         try { Microsoft.VisualBasic.FileIO.FileSystem.DeleteDirectory(d, Microsoft.VisualBasic.FileIO.UIOption.OnlyErrorDialogs, Microsoft.VisualBasic.FileIO.RecycleOption.SendToRecycleBin); }

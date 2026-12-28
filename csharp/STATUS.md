@@ -866,3 +866,38 @@ beta labels (Animation, Sounds, Particles, Custom wheels); dark scroll bar in dr
   limits in the size message, Share > Export as .glb, logos widened 1.8x, 0-8 exhaust pipes + No flames, ru lines merged by
   hand; our fix: the No flames note. User game-tested: all good. Merge it on GitHub first at the push (author credit).
 - Robot: BMB_ONLY=music now also checks the effects radios and the normal Blur tick.
+- 2.10.0 released 2026-12-26 (commits 4d27606 + notices fix, publish_v2100, PR 2 merged first). Full robot English 251/252 (Auto bumps), Russian 250/252 (Auto bumps + Ground models: hills 0 - passed in English, Terrain.cs unchanged since 2.9.0; probably the scratch robot map's extra ramps from the stopped run, not checked). Robot now runs off-screen (BMB_ROBOT_SHOW=1 to see it). Music install notes moved from base\ to Blur Map Builder\ (base\ is linked into the scratch copy). Publish needs -p:PublishReadyToRun=true -p:EnableCompressionInSingleFile=true (else 120 MB).
+
+## 2026-12-28: 2.11.0
+- AI use mods: bots no longer get Mastermine (their third mod is Silent Running or ECM): many small mines at once dropped the frame rate. The
+  player can still pick it. An exe patched by an older version is upgraded at Build + install. For now, until the lag itself is solved.
+- Tested in Blur REBORN (offline LAN race, 2026-12-28), the sound recorded and compared with the song files: main menu music (own songs, one after
+  another, the next one after a race), key 8 (off, on again = the same song from its start; back on by itself at the results screen), key 9,
+  see-through glass of a car with 1632 glass points, safe area + 50 m (stands off the road, sent back only past the area).
+  Not tried in the game / by hand: a file dragged from Explorer, safe area points, menu music with only the menu picked.
+- Glass that vanished from some sides (user reports, every imported car): a car model holds a table of which parts can be seen from 512 viewing
+  directions, made for the game car's own shape; our windows and body sit in other parts. CarGlb.ShowAllSides switches every part (but the buried
+  lights) on for every direction, also in custom wheel faces. Seen in the showroom, a full round: windows and tail lights stay. Needs Build + install.
+- Drag and drop takes .glb too: the window asks what it is (a new custom car's body, the picked car's body, its four wheels, a map object; the likely
+  one is picked by its size and the open tab). A body or wheel with the name of another car's different file gets a new name (CopyIn), also with the
+  Import buttons. Checked without Explorer, English + Russian; a real drag is for the user to try.
+- Music tab: "In the game" = the keys (9 / 0 next, 8 off / on) and where the game's own switch is (Options > Audio > Licensed Soundtrack). Key 8 is
+  new (assets/musicctl.lua, tried in the game's own Lua: 16 checks). "Use my own folder" = a playlist that plays a folder where it is (subfolders too,
+  most 150 songs); the builder never changes or deletes files in it. music.json: "folders", "left_out".
+- Drag .blurmap / .blurcar / .blurskin / .blurpowerups onto the window (DropImport.cs): a window lists what is inside and what it would replace;
+  maps and cars come in as copies; own skins / icons are kept unless "Replace mine" is chosen.
+- Car glass: windows with more than about 510 points did not fit the game's see-through part and went to the old part, which is drawn black. Now the
+  see-through part swaps room with trim parts (CarGlb.LendToCovers); still too fine = made coarser, no holes (Coarser). Cars whose glass did fit:
+  same bytes as before. Also seen as glass: window / windscreen / windshield (plain colour) and "glass" in other languages; and one picture for body
+  and windows: the evenly half-clear triangles (Decals.OnBody).
+- Safe area (SafeArea.cs, AreaView.cs, 2D tab, key O): how far a car can leave the road before the game puts it back = the width of the .aid's Logic
+  line. map "safe_area": {"extra", "points"}. The gates get as wide. Never narrower than the road, never past the middle to another part of the road
+  or the centre of a bend, no folded edge (`bmbcli safearea GAME MAPS`). Not set = same file as before.
+- Russian: the window opened about 3x slower than in English (laid out again after every text); now the same (Lang.Watch, Lang.Fit).
+- Main menu music (MenuMusic.cs, Music tab "Main menu music", music.json "menu"): the game's own / the race's songs / a playlist. New song objects in
+  the music controller play the songs of the race music's file with the menu's volume (-4 dB), one after another, shuffled; the first at a random
+  place. The title screen keeps the game's loop. Only the menu picked = the race music stays the game's, no plugin. `bmbcli menusongs` + a script
+  simulator (scratch) checked 1, 3, 24 and 40 songs.
+- Robot: "2D Safe area" checks added (5), main menu music (2).
+- 2.11.0 released 2026-12-28 (publish_v2110). Full robot English and Russian: 256/257 (Auto bumps, failing since 11-17). "Ground models: hills 0" came
+  from 30 old jump ramps left on the practice map (2.10.0 fails there too); with them taken off it passes.

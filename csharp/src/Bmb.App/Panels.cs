@@ -125,7 +125,7 @@ public sealed partial class MainForm
     string _propsKey = "";
     public void RefreshProps()
     {
-        string key = string.Join("|", Mode, D.Li, D.Mi, Map2.Sel, Map2.SelPick, Map2.SelBranch, Map2.SelBpt, Map2.SelSplit, Map2.PType, Json.Dumps(D.Map, -1), _props.ClientSize.Width);
+        string key = string.Join("|", Mode, D.Li, D.Mi, Map2.Sel, Map2.SelPick, Map2.SelBranch, Map2.SelBpt, Map2.SelSplit, Map2.SelArea, Map2.Tool == "area", Map2.PType, Json.Dumps(D.Map, -1), _props.ClientSize.Width);
         if (key == _propsKey) return;
         _propsKey = key;
         var scroll = _props.AutoScrollPosition;
@@ -198,6 +198,16 @@ public sealed partial class MainForm
         _props.Controls.Add(Theme.Check("Auto bridges where the road crosses", !m.ContainsKey("auto_bridges") || m.Truthy("auto_bridges"), v => Edit(() => m["auto_bridges"] = v)));
         _props.Controls.Add(Look.Tip(Theme.Check("Road side walls (solid road edges)", Bmb.Core.Layout.RoadWalls(m), v => Edit(() => m["road_walls"] = v)),
             "On: the road has solid walls on both sides. Off: cars can drive off the road (e.g. onto a map made of your own .glb models). Draw your own walls with the Wall tool (W)"));
+        H("SAFE AREA");
+        R("Beside the road", $"{SafeArea.Extra(m):0} m", () => Map2.AreaExtra(-5), () => Map2.AreaExtra(5));
+        int nArea = m.Obj("safe_area")?.Arr("points")?.Count ?? 0;
+        L("How far a car can leave the road before the game puts it back." + (nArea > 0 ? "" : " Safe area tool (O): click beside the road to make it wider or narrower there."));
+        if (nArea > 0) L($"{nArea} point(s) of your own: drag them with the Safe area tool (O), right click = delete");
+        if (SafeArea.On(m) && Bmb.Core.Layout.RoadWalls(m)) L("The road side walls are on: cars can't get off the road. Turn them off above to use the safe area.", Theme.Warn);
+        var areaBtns = new List<Control> { Theme.Btn("◌ Safe area tool (O)", () => SetTool("area")) };
+        if (SafeArea.On(m)) areaBtns.Add(Theme.Btn("Reset", Map2.AreaClear));
+        Bs(areaBtns.ToArray());
+        H("POWER-UPS");
         L("Power-ups: " + (m["pickups"] is List<object?> l ? $"{l.Count} items" : "automatic"));
         R("Rows every", $"{Bmb.Core.Layout.PickupStep(m):0} m", () => MapNum("pickup_step", -25, 50, 600, 150), () => MapNum("pickup_step", 25, 50, 600, 150));
         R("Power-ups per row", Bmb.Core.Layout.RowSize(m).ToString(), () => MapNum("pickup_per_row", -1, 1, 9, 5), () => MapNum("pickup_per_row", 1, 1, 9, 5));

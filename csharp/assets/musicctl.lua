@@ -55,6 +55,7 @@ local TRACKS = {}                         -- filled by make_music.write_titles: 
 local NEXT_MSG = "LeftThumb"              -- UIEnums.Message of L3 (R3 = RightThumb; the d-pad is used by the game)
 local NEXT_KEY1, NEXT_KEY2 = "CMN_9", "CMN_0"
 local NEXT_PAD1, NEXT_PAD2 = "CMN_KEYS_NUMPAD_9", "CMN_KEYS_NUMPAD_0"   -- Blur Map Builder: the number pad's 9 / 0 too
+local PAUSE_KEY, PAUSE_PAD = "CMN_8", "CMN_KEYS_NUMPAD_8"               -- Blur Map Builder: music off / on (8, top row or number pad)
 local SFX_NEXT = "MotorMashCount"         -- its ingameui.baf wave is our next-track sound (make_music.music_key_sounds)
 local COOLDOWN = 2.0                      -- s between two skips
 local DOUBLE_PRESS = 0.5                  -- s: L3 twice within this = next
@@ -81,6 +82,8 @@ local FLICKER = { 0.0, 0.0, 0.05, 0.7, 0.10, 0.05, 0.18, 0.9, 0.22, 0.1, 0.35, 0
 local in_race = false
 local on_value = nil                      -- the player's Music option at race start (0 = off)
 local own_music = false                   -- career destruction / checkpoint: the game's own music, the plugin stays out
+local muted = false                       -- Blur Map Builder: the player turned the music off with the pause key (kept until pressed again)
+local restore = nil                       -- Blur Map Builder: the player's Music option, put back at the first menu after a muted race
 local suspended = false                   -- in a Shared\ screen or a popup from the pause menu (Options, Help, garage)
 local shuffled = false                    -- the session's random start is drawn
 local clock = 0                           -- s: real time (os.clock) since load; 1/FALLBACK_FPS per frame without it
@@ -348,9 +351,29 @@ local function next_track()
 		return
 	end
 	last_action = clock
+	muted = false                                         -- Blur Map Builder: the next key also turns the music on again
 	switch_to((pos + 1) % #TRACKS)
 	pcall(function() UISystem.PlaySound(UIEnums.SoundEffect[SFX_NEXT]) end)
 	log("next: position " .. pos)
+end
+
+-- Blur Map Builder: the pause key. The graph can't hold a track, only stop it: off = music_type 0 (the gate stops the track),
+-- on = the same track again from its start. Only in a race, never for the career's own music
+local function toggle_music()
+	if clock - last_action < COOLDOWN or not music_on() or wait_hud then
+		log("pause key refused: " .. (music_on() and "too soon" or "music off"))
+		return
+	end
+	last_action = clock
+	muted = not muted
+	if muted then
+		pending, track_start = nil, nil
+		banner_hide()
+		set_music(0)
+	else
+		switch_to(pos)
+	end
+	log("pause key: music " .. (muted and "off" or "on"))
 end
 
 local function catch_up()                                -- tracks the graph chained by itself while MusicType was 1
@@ -362,6 +385,7 @@ end
 
 local function race_start()
 	suspended = false
+	if restore ~= nil then set_music(restore) restore = nil end   -- Blur Map Builder: a race right after a muted one
 	local t = options()
 	on_value = t and t.music_type or nil
 	if on_value ~= nil and on_value >= 2 then on_value = 1 end   -- a value of ours left by a crash
@@ -415,6 +439,8 @@ local function resume()
 	if music_on() and track_start then
 		catch_up()
 		set_music(pos + 2)                               -- 1 -> p + 2: no gate crossing
+	elseif music_on() and muted then
+		set_music(0)                                     -- Blur Map Builder: still off
 	end
 	log("race resumed at position " .. pos)
 end
@@ -422,7 +448,11 @@ end
 local function race_end()
 	pending, suspended = nil, false
 	banner_hide()
-	if on_value ~= nil and not own_music then set_music(on_value) end   -- ours -> 1: no gate crossing, the music goes on
+	if muted and music_on() then
+		restore = on_value                               -- Blur Map Builder: 0 -> 1 now would start a song: at the first menu
+	elseif on_value ~= nil and not own_music then
+		set_music(on_value)                              -- ours -> 1: no gate crossing, the music goes on
+	end
 	track_start, wait_hud = nil, false                   -- the game stops the race music after the race
 	log("race over (position " .. pos .. ")")
 end
@@ -552,6 +582,7 @@ local function tick(dt)
 			last_key = key
 			if key ~= "" then log("key " .. key) end         -- Blur Map Builder: which key names the game reports (9-key check)
 			if key == NEXT_KEY1 or key == NEXT_KEY2 or key == NEXT_PAD1 or key == NEXT_PAD2 then next_track() end
+			if key == PAUSE_KEY or key == PAUSE_PAD then toggle_music() end   -- Blur Map Builder
 		end
 	end
 end
@@ -631,12 +662,14 @@ function M.GoScreen(screen, context)
 		banner_drop()                                     -- built under the race HUD only: under the intro's view it
 		hud_ready = true                                  -- sat top-left, off-screen (2026-11-13)
 		if wait_hud then                                  -- the countdown: the race's first track, started like a skip
-			switch_to(pos, true)
+			if muted then wait_hud = false                -- Blur Map Builder: the music stays off (race_start sent 0)
+			else switch_to(pos, true) end
 		end
 	elseif ingame and in_race and hud_ready and s ~= "ingame\\hud.lua" then
 		banner_drop()                                     -- pause / options: back in the race the HUD is rebuilt and
 		hud_ready = false                                 -- our old gadgets were dead (banner gone for good, 2026-11-13)
 	elseif not ingame then
+		if restore ~= nil then set_music(restore) restore = nil end   -- Blur Map Builder: after a muted race
 		local t = options()                               -- menus: never leave a value of ours in the options
 		if t and t.music_type ~= nil and t.music_type >= 2 then set_music(1) end
 	end

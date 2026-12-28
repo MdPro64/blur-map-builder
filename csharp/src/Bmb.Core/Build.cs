@@ -857,8 +857,8 @@ public static class Build
                 var corridor = Layout.AiCorridor(road, info, m, obst);
                 if (obst.Count > 0) log($"{loc.Str("name")} / {m.Str("name")}: {obst.Count} obstacle(s) on the road, the AI path goes around them");
                 alts = net.AltRoutes(Fe.GroundY, corridor, obstacles: obst);
-                var band = net.LogicBand(alts);
-                var (dAid, info2) = GenAid.BuildPath(road, Fe.GroundY, corridor, lines, alts, avoid, band);
+                var band = SafeArea.Widen(road, m, net.LogicBand(alts));
+                var (dAid, info2) = GenAid.BuildPath(road, Fe.GroundY, corridor, lines, alts, avoid, band, SafeArea.On(m));
                 info = info2;
                 if (alts.Count > 0) log($"{loc.Str("name")} / {m.Str("name")}: {net.Branches.Count} branch(es), {net.Splits.Count} lane split(s) -> {alts.Count} alternative AI route(s)");
                 aids[(li, mi)] = dAid;

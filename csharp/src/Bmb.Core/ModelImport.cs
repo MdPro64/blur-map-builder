@@ -116,6 +116,13 @@ public sealed class GlbMat
     /// which uv set the picture uses, and how it is moved / turned / scaled on it (u = [0] u + [1] v + [2], v = [3] u + [4] v + [5])
     public int UvSet; public double[]? UvMove;
     static readonly string[] BadgeWords = { "decal", "badge", "badging", "sticker", "logo", "emblem", "livery", "number", "letter" };
+    static readonly string[] NotGlass = { "mask", "fiberglass", "fibreglass", "frame", "trim", "seal", "rubber", "border", "surround", "gasket" };
+    /// named glass, not the frame or mask round it
+    public static bool GlassName(string n) { n = n.ToLowerInvariant(); return (n.Contains("glass") || GlassWord.IsMatch(n)) && !NotGlass.Any(n.Contains); }
+    /// "glass" in other languages, as a word of its own
+    static readonly System.Text.RegularExpressions.Regex GlassWord = new(@"(?<![a-z])(glas|glasscheibe|scheibe|vitre|vitres|verre|vetro|vetri|vidro|vidros|vidrio|vidrios|cristal|cristales|szyba|szyby|steklo|стекло|стекла|стёкла)(?![a-z])");
+    /// named window / windscreen (only a plain-coloured material counts: with a picture it can be the whole cabin)
+    public static bool WindowName(string n) { n = n.ToLowerInvariant(); return (n.Contains("window") || n.Contains("windscreen") || n.Contains("windshield")) && !NotGlass.Any(n.Contains) && !new[] { "switch", "button", "line", "chrome", "metal", "plastic", "wiper", "interior", "black" }.Any(n.Contains); }
     public static bool BadgeName(string n) { n = n.ToLowerInvariant(); return BadgeWords.Any(n.Contains); }
     /// glTF roughness / metallic when the file says (-1 = not said)
     public double Rough = -1, Metal = -1;
@@ -318,7 +325,7 @@ public static class ModelImport
             double tr = m.Obj("extensions")?.Obj("KHR_materials_transmission")?.Num("transmissionFactor") ?? 0;
             string ln = mname.ToLowerInvariant();
             string mode = m.ContainsKey("alphaMode") ? m.Str("alphaMode")! : "OPAQUE"; bool badge = GlbMat.BadgeName(ln), faint = mode == "BLEND" && f.Length > 3 && f[3] < 0.95;
-            bool glass = tr > 0.05 || (ln.Contains("glass") && !ln.Contains("mask") && !(badge && img != null)) || (faint && img == null);
+            bool glass = tr > 0.05 || (GlbMat.GlassName(ln) && !(badge && img != null)) || (faint && img == null) || (GlbMat.WindowName(ln) && img == null);
             Rgba? alpha = null;
             if (img != null && !glass && pbr.Obj("baseColorTexture") is JObj bt2)
                 try

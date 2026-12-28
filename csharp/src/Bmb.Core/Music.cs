@@ -24,7 +24,7 @@ using System.Text;
 
 namespace Bmb.Core;
 
-public static class Music
+public static partial class Music
 {
     public const string Folder = "music";
     public static string Dir => Path.Combine(Paths.Tracks, Folder);
@@ -50,15 +50,47 @@ public static class Music
         Directory.CreateDirectory(Dir);
         File.WriteAllText(SettingsFile, Json.Dumps(m, 1));
     }
-    public static List<string> Chosen(JObj m) => (m.Arr("playlists") ?? new()).OfType<string>().Where(p => Directory.Exists(PlaylistDir(p))).ToList();
+    public static List<string> Chosen(JObj m) => (m.Arr("playlists") ?? new()).OfType<string>().Where(p => LinkOf(m, p) != null || Directory.Exists(PlaylistDir(p))).ToList();
+
+    // ---- a playlist that plays a folder of the player's where it is (nothing copied): "folders": { name: path }, and the songs
+    // of it the player took out of the playlist ("left_out": { name: [paths in the folder] }: their files are never touched)
+    public const int FolderMax = 150;                // songs read from such a folder (the game's music file ends at 2 GB, about 180 songs)
+    static string? LinkOf(JObj m, string name) => m.Obj("folders")?.Str(name) is { Length: > 0 } p ? p : null;
+    public static string? LinkOf(string name) => LinkOf(Load(), name);
+    public static void Link(JObj m, string name, string folder)
+    {
+        if (m.Obj("folders") == null) m["folders"] = new JObj();
+        m.Obj("folders")![name] = Path.GetFullPath(folder);
+    }
+    public static void Unlink(JObj m, string name)
+    {
+        m.Obj("folders")?.Remove(name); m.Obj("left_out")?.Remove(name);
+        m["playlists"] = (m.Arr("playlists") ?? new()).OfType<string>().Where(x => x != name).Cast<object?>().ToList();
+    }
+    public static void LeaveOut(JObj m, string name, IEnumerable<string> files)
+    {
+        if (LinkOf(m, name) is not { } root) return;
+        if (m.Obj("left_out") == null) m["left_out"] = new JObj();
+        var l = (m.Obj("left_out")!.Arr(name) ?? new()).OfType<string>().ToList();
+        l.AddRange(files.Select(f => Path.GetRelativePath(root, f)));
+        m.Obj("left_out")![name] = l.Distinct(StringComparer.OrdinalIgnoreCase).Cast<object?>().ToList();
+    }
+    /// the songs in a folder and its subfolders, by path, at most `max`
+    public static List<string> SongsIn(string folder, int max)
+    {
+        if (!Directory.Exists(folder)) return new();
+        var opt = new EnumerationOptions { RecurseSubdirectories = true, IgnoreInaccessible = true, MaxRecursionDepth = 6 };
+        return Directory.EnumerateFiles(folder, "*", opt).Where(f => Ext.Contains(Path.GetExtension(f).ToLowerInvariant())).Take(max)
+            .OrderBy(f => f, StringComparer.OrdinalIgnoreCase).ToList();
+    }
     /// the game's own 23 race songs stay in the pick (on unless turned off)
     public static bool Originals(JObj m) => !m.ContainsKey("originals") || m.Truthy("originals");
 
     /// the playlist folders in maps\music\, by name
     public static List<string> Playlists()
     {
-        if (!Directory.Exists(Dir)) return new();
-        return Directory.GetDirectories(Dir).Select(Path.GetFileName).Where(n => n != null && !n.StartsWith('.')).Select(n => n!)
+        var own = Directory.Exists(Dir) ? Directory.GetDirectories(Dir).Select(Path.GetFileName).Where(n => n != null && !n.StartsWith('.')).Select(n => n!) : Enumerable.Empty<string>();
+        return own.Concat(Load().Obj("folders")?.Keys.ToList() ?? new List<string>()).Distinct(StringComparer.OrdinalIgnoreCase)
             .OrderBy(n => n, StringComparer.OrdinalIgnoreCase).ToList();
     }
 
@@ -67,6 +99,12 @@ public static class Music
     /// the songs of a playlist folder, in name order
     public static List<string> Songs(string playlist)
     {
+        var m = Load();
+        if (LinkOf(m, playlist) is { } link)
+        {
+            var left = (m.Obj("left_out")?.Arr(playlist) ?? new()).OfType<string>().ToHashSet(StringComparer.OrdinalIgnoreCase);
+            return SongsIn(link, FolderMax).Where(f => !left.Contains(Path.GetRelativePath(link, f))).ToList();
+        }
         string d = PlaylistDir(playlist);
         if (!Directory.Exists(d)) return new();
         return Directory.GetFiles(d).Where(f => Ext.Contains(Path.GetExtension(f).ToLowerInvariant()))
@@ -84,7 +122,7 @@ public static class Music
     }
 
     /// the build changes the music: own songs chosen
-    public static bool On(JObj m) => Wanted(m).Count > 0;
+    public static bool On(JObj m) => AllWanted(m).Count > 0;
 
     static readonly Dictionary<string, (DateTime, long, string)> _keys = new();
     static string FileKey(string f)
@@ -883,8 +921,8 @@ public static class Music
     /// the music settings now: "" = the game's own music
     public static string State()
     {
-        var m = Load(); var songs = Wanted(m);
-        return songs.Count == 0 ? "" : Key(songs) + "|" + (Originals(m) ? "with the game's" : "own only") + "|effects " + EffectsMode(m) + "|pack2";
+        var m = Load(); var songs = AllWanted(m);
+        return songs.Count == 0 ? "" : Key(songs) + "|" + (Originals(m) ? "with the game's" : "own only") + "|effects " + EffectsMode(m) + "|pack3" + MenuState(m);
     }
     public static bool HasInstalled => File.Exists(StateFile);
     public static bool Changed() { try { return !HasInstalled || File.ReadAllText(StateFile) != State(); } catch (Exception) { return true; } }
@@ -910,7 +948,13 @@ public static class Music
         }
         try { if (Directory.Exists(OutDir)) Directory.Delete(OutDir, true); } catch (IOException) { }
         var m = Load();
-        var songs = Wanted(m);
+        foreach (var p in Chosen(m))
+            if (LinkOf(m, p) is { } lf && !Directory.Exists(lf)) log($"race music: the folder of the playlist {p} is not there now, its songs are left out: {lf}");
+        // the race's songs first, then the ones only the main menu plays (MenuMusic.cs)
+        var songs = AllWanted(m);
+        int raceSongs = Wanted(m).Count;
+        var menuKeys = MenuWanted(m).Select(FileKey).ToHashSet();
+        var menuWaves = new List<string>();
         if (songs.Count == 0)
         {
             try { File.Delete(BankOut); File.Delete(BankKeyOut); } catch (IOException) { }
@@ -946,7 +990,7 @@ public static class Music
         var objs = new List<uint>();
         var info = new List<(List<string> Lines, double Seconds)>();
         var songWave = new List<(int Info, string Wave)>();                 // the songs' lengths: from the bank made, below
-        if (Originals(m))
+        if (Originals(m) && raceSongs > 0)
         {
             var names = j.NameList();
             foreach (var o in originals)
@@ -958,8 +1002,8 @@ public static class Music
                 info.Add((new List<string> { OriginalTitle(wave) }, w != null && w.Rate > 0 ? (double)w.Samples / w.Rate : 180.0));
             }
         }
-        int k = 0;
-        foreach (var song in songs)
+        int k = 0, menuOnly = 0;
+        foreach (var (song, si) in songs.Select((x, i) => (x, i)))
         {
             if (skipped.Contains(FileKey(song))) { log($"  left out (Windows can't read it): {Path.GetFileName(song)}"); continue; }
             if (!reuse)
@@ -972,16 +1016,45 @@ public static class Music
                 }
             }
             string name = reuse ? WaveName(song, used) : add[^1].Item1;
+            if (menuKeys.Contains(FileKey(song))) menuWaves.Add(name);
+            if (si >= raceSongs) { log($"  menu song: {Path.GetFileName(song)}"); menuOnly++; continue; }
             log($"  race song {OriginalSongs + k + 1}: {Path.GetFileName(song)}");
             objs.Add(AddTrack(j, (OriginalSongs + k).ToString("00"), name));
             songWave.Add((info.Count, name));
             info.Add((TrackLines(song), 0));
             k++;
         }
-        if (k == 0)
+        if (k + menuOnly == 0)
         {
             log("race music: none of the chosen songs can be read - the game's own music stays");
             try { File.Delete(BankOut); File.Delete(BankKeyOut); } catch (IOException) { }
+            return;
+        }
+        if (!reuse)
+        {
+            var nb = AddWaves(bank, add);
+            Directory.CreateDirectory(Paths.Work);
+            File.WriteAllBytes(BankOut + ".part", nb); File.Move(BankOut + ".part", BankOut, true);
+            File.WriteAllLines(BankKeyOut, new[] { key }.Concat(skipped));
+        }
+        // the main menu's songs: the picked ones (with "the same songs as the race", the game's own race songs too when they are kept)
+        if (menuWaves.Count > 0)
+        {
+            if (MenuPick(m) == MenuRace && Originals(m))
+            {
+                var names = j.NameList();
+                menuWaves.AddRange(originals.Select(o => j.NameAt(j.W[j.Find(60, names[(int)o + 1]) + 3])));
+            }
+            MenuSongs(j, menuWaves.OrderBy(_ => Random.Shared.Next()).ToList());
+            log($"menu music: {menuWaves.Count} songs, shuffled");
+        }
+        if (k == 0)
+        {
+            // only the menu has own songs: the race music, its effects and the plugin stay the game's
+            Directory.CreateDirectory(OutDir);
+            File.WriteAllBytes(OutFile(OutDir, ControllerName), j.Build());
+            _dir = OutDir;
+            log("race music: the game's own songs");
             return;
         }
         // each song's length = its samples in the bank that goes into the game (the plugin follows the songs by time)
@@ -1011,13 +1084,6 @@ public static class Music
         var tracks = perm.Select(i => info[i]).ToList();
         string mode = EffectsMode(m);
         Effects(fs, fps, mode);
-        if (!reuse)
-        {
-            var nb = AddWaves(bank, add);
-            Directory.CreateDirectory(Paths.Work);
-            File.WriteAllBytes(BankOut + ".part", nb); File.Move(BankOut + ".part", BankOut, true);
-            File.WriteAllLines(BankKeyOut, new[] { key }.Concat(skipped));
-        }
         Directory.CreateDirectory(OutDir);
         File.WriteAllBytes(OutFile(OutDir, ControllerName), j.Build());
         File.WriteAllBytes(OutFile(OutDir, FinalSubmixName), fs.Build());

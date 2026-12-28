@@ -441,20 +441,24 @@ public sealed partial class View3D
     void ImportModel()
     {
         string? path = _f.PickFile("Import a 3D model", "glTF Binary (.glb)|*.glb|All files|*.*");
-        if (path == null) return;
+        if (path != null) ImportModel(path);
+    }
+    public bool ImportModel(string path)
+    {
         ImportInfo info;
         try { info = ImportUi.Analyse(path); }
-        catch (ImportProblem e) { _f.Msg("Import 3D model", e.Message); return; }
-        catch (Exception e) when (e is not OutOfMemoryException) { _f.Msg("Import 3D model", "Could not read this file:\n" + e.Message); return; }
-        if (!ImportWindow(info)) return;
+        catch (ImportProblem e) { _f.Msg("Import 3D model", e.Message); return false; }
+        catch (Exception e) when (e is not OutOfMemoryException) { _f.Msg("Import 3D model", "Could not read this file:\n" + e.Message); return false; }
+        if (!ImportWindow(info)) return false;
         string id;
         try { id = ImportUi.Add(path, info); }
-        catch (Exception e) when (e is ImportProblem or IOException) { _f.Msg("Import 3D model", e.Message); return; }
+        catch (Exception e) when (e is ImportProblem or IOException) { _f.Msg("Import 3D model", e.Message); return false; }
         Layout.ReloadCatalog();
         _libSearch.Text = "";
         FillLibrary();
         PickLibrary(id);
         _libInfo.Text = $"PLACING: {Placing!.Str("name")}\nclick in the view (Esc = stop)";
+        return true;
     }
 
     public Func<ImportInfo, bool>? TestImport;

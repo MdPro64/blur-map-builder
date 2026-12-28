@@ -200,7 +200,7 @@ public static class WheelFaces
         }
         double bx = 0, br = 0; foreach (var q in pts) { bx = Math.Max(bx, Math.Abs(q.X)); br = Math.Max(br, Math.Sqrt(q.Y * q.Y + q.Z * q.Z)); }
         bx = bx * unit + 0.02; br = br * unit + 0.02;
-        CarGlb.ShowFar(d, M, pic.Select(r => r.M), null);
+        CarGlb.ShowFar(d, M, pic.Select(r => r.M), null); CarGlb.ShowAllSides(d, M, null, null);
         CarGlb.SetBoxes(d, M, new[] { -bx, -br, -br, bx, br, br });
         int put = 0;
         var im = new Rgba(s.Image!.W, s.Image.H);

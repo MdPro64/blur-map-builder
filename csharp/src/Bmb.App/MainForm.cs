@@ -52,6 +52,7 @@ public sealed partial class MainForm : Form
         Map2.Edited += Changed; Map2.Selected += RefreshProps; Map2.Say += (s, c) => Say(s, c);
         V3.Edited += Changed;
         LoadLayout();
+        DropSetup();
         Shown += (_, _) => { ApplySizes(true); FitTop(); Map2.Fit(); Tree(); Refresh2(); SetMode("2d"); Startup(); };
         FormClosing += Closing2;
         FormClosed += (_, _) => { try { LanOff(); } catch (Exception) { } if (_restart) try { Restart(); } catch (Exception) { } };    // (the catch here too: a missing part fails before Restart runs)
@@ -235,7 +236,7 @@ public sealed partial class MainForm : Form
     CheckBox ToolBtn(string key)
     {
         var (l, hk) = MapView.ToolInfo[key];
-        string icon = key switch { "select" => "⬉", "move" => "✥", "add" => "✚", "insert" => "⤓", "row" => "•••", "single" => "●", "erase" => "✖", "branch" => "↱", "split" => "‖", "wall" => "▮", _ => "⇔" };
+        string icon = key switch { "select" => "⬉", "move" => "✥", "add" => "✚", "insert" => "⤓", "row" => "•••", "single" => "●", "erase" => "✖", "branch" => "↱", "split" => "‖", "wall" => "▮", "area" => "◌", _ => "⇔" };
         var t = Theme.Toggle($"{icon} {l} ({hk})", on => { if (on && !_settingTool) SetTool(key); });
         if (!_tools.TryGetValue(key, out var lst)) _tools[key] = lst = new();
         lst.Add(t);
@@ -273,7 +274,7 @@ public sealed partial class MainForm : Form
         var g = Group(tb, "ROAD"); foreach (var k in new[] { "select", "move", "add", "insert", "erase" }) g.Controls.Add(ToolBtn(k));
         g = Group(tb, "BRANCHES & LANES"); foreach (var k in new[] { "branch", "split" }) g.Controls.Add(ToolBtn(k));
         g = Group(tb, "MEASURE"); g.Controls.Add(ToolBtn("measure"));
-        g = Group(tb, "WALLS"); g.Controls.Add(Look.Tip(ToolBtn("wall"), "Draw a solid wall you don't see in game (e.g. around your own map). Erase tool: click a wall to delete it"));
+        g = Group(tb, "WALLS"); g.Controls.Add(Look.Tip(ToolBtn("wall"), "Draw a solid wall you don't see in game (e.g. around your own map). Erase tool: click a wall to delete it")); g.Controls.Add(Look.Tip(ToolBtn("area"), "How far a car can leave the road before the game puts it back. Click beside the road = the area reaches to there; drag a point to change it, right click deletes it"));
         g = Group(tb, "POWER-UPS"); foreach (var k in new[] { "row", "single" }) g.Controls.Add(ToolBtn(k));
         g.Controls.Add(Theme.Lbl("type"));
         foreach (var k in MapView.Types) TypeBox.Items.Add(k);
@@ -626,6 +627,7 @@ public sealed partial class MainForm : Form
             ["branch"] = "click ON the road where the branch leaves, then its points beside the road, then ON the road where it joins again", ["split"] = "click ON the road where the lane split starts, then where it ends",
             ["measure"] = "click A, then B: the straight distance and, on the same road, the driving distance",
             ["wall"] = "click points for a solid wall (you don't see it in game); Enter or right click = done, Backspace = take a point away. The road's own walls: right panel",
+            ["area"] = "click beside the road: a car can go that far there before the game puts it back; drag the points, right click deletes one",
         };
         Say($"{MapView.ToolInfo[Map2.Tool].Label}: {hints[Map2.Tool]}");
         V1Hint2D();
@@ -823,6 +825,12 @@ public sealed partial class MainForm : Form
         using var d = new OpenFileDialog { Title = title, Filter = filter, Multiselect = true };
         return d.ShowDialog(this) == DialogResult.OK ? d.FileNames : null;
     }
+    public string? PickFolder(string title)
+    {
+        if (_test) { var f = TestFile; TestFile = null; return f; }
+        using var d = new FolderBrowserDialog { Description = title, UseDescriptionForTitle = true, ShowNewFolderButton = false };
+        return d.ShowDialog(this) == DialogResult.OK ? d.SelectedPath : null;
+    }
     public string? SaveAs(string title, string filter, string name) => SaveFile(title, filter, name);
 
     /// a map (default: the open one) of a location into a .blurmap
@@ -844,15 +852,19 @@ public sealed partial class MainForm : Form
     public void ImportMap()
     {
         string? path = OpenFile("Import a map from another player", "Blur map|*.blurmap|All files|*.*");
-        if (path == null) return;
-        if (D.TotalMaps >= UiText.MaxMaps) { Msg("Too many maps", $"At most {UiText.MaxMaps} maps in total - delete one first."); return; }
+        if (path != null) ImportMap(path);
+    }
+    /// true = the map is in
+    public bool ImportMap(string path)
+    {
+        if (D.TotalMaps >= UiText.MaxMaps) { Msg("Too many maps", $"At most {UiText.MaxMaps} maps in total - delete one first."); return false; }
         BlurMapFile f;
         try { f = Share.Read(path); }
-        catch (Exception e) when (e is ImportProblem or IOException or FormatException or InvalidCastException) { Msg("Import", "Could not import this file:\n" + e.Message); return; }
+        catch (Exception e) when (e is ImportProblem or IOException or FormatException or InvalidCastException) { Msg("Import", "Could not import this file:\n" + e.Message); return false; }
         var m = f.Map; var st = f.Info.Obj("settings") ?? new JObj();
         string? feel = UiText.FeelNames.Any(q => q.Key == st.Str("surface_feel")) ? st.Str("surface_feel") : null;
         var a = _test ? DialogResult.Yes : MessageBox.Show(this, $"Import '{m.Str("name") ?? "map"}' as its OWN location, with the maker's lighting and grip?\n\nYes = exactly as it was made (recommended)\nNo = into '{D.Loc.Str("name")}' (it then uses that location's lighting and grip)", "Import map", MessageBoxButtons.YesNoCancel);
-        if (a == DialogResult.Cancel) return;
+        if (a == DialogResult.Cancel) return false;
         foreach (var k in Share.GameIds) m.Remove(k);
         var names = D.World.Objs("locations").SelectMany(l => l.Objs("maps")).Select(q => q.Str("name")).ToHashSet();
         string bas = m.Str("name") ?? f.Info.Str("name") ?? "imported map"; bas = bas[..Math.Min(40, bas.Length)];
@@ -896,6 +908,7 @@ public sealed partial class MainForm : Form
         AfterWorldEdit();
         string who = f.Info.Str("made") != null ? $" (from {f.Info.Str("location")}, {f.Info.Str("made")})" : "";
         Say($"Imported '{name}' into {D.Loc.Str("name")}{who}{(models > 0 ? $", with {models} 3D model(s)" : "")} - press Build + install to race it", Theme.Good);
+        return true;
     }
 
     // ---- keys --------------------------------------------------------------------------------------------------------
@@ -945,7 +958,7 @@ public sealed partial class MainForm : Form
         if (Is3D) return V3.Key(key, ctrl, shift, alt) || base.ProcessCmdKey(ref msg, k);
         if (Mode is "light" or "car" or "skins" or "share" or "tweaks" or "music" or "settings") return base.ProcessCmdKey(ref msg, k);
         if (alt) return base.ProcessCmdKey(ref msg, k);
-        var tool = key switch { Keys.S => "select", Keys.M => "move", Keys.A => "add", Keys.I => "insert", Keys.E => "erase", Keys.R => "row", Keys.P => "single", Keys.B => "branch", Keys.L => "split", Keys.D => "measure", Keys.W => "wall", _ => null };
+        var tool = key switch { Keys.S => "select", Keys.M => "move", Keys.A => "add", Keys.I => "insert", Keys.E => "erase", Keys.R => "row", Keys.P => "single", Keys.B => "branch", Keys.L => "split", Keys.D => "measure", Keys.W => "wall", Keys.O => "area", _ => null };
         if (tool != null) { SetTool(tool); return true; }
         if (key >= Keys.D1 && key <= Keys.D8) { Map2.SetType(MapView.Types[key - Keys.D1]); TypeBox.SelectedItem = Map2.PType; RefreshProps(); return true; }
         double step = shift ? 1 : 5;

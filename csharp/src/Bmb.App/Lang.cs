@@ -10,7 +10,7 @@ public static class Lang
     public static bool Ru => Code == "ru";
     public static readonly HashSet<string> Missing = new();
     static readonly Dictionary<string, string> _exact = new(), _seen = new();
-    static readonly List<(Regex Rx, string To)> _forms = new();
+    static readonly List<(string[] Parts, string To)> _forms = new();
     static readonly Regex Ends = new(@"^([^\p{L}\d]*)(.*?)([^\p{L}\d)\]]*)$", RegexOptions.Singleline | RegexOptions.Compiled);
     static readonly Regex Tail = new(@"^(.*?)(\s+[\(\[][^()\[\]]*[\)\]])$", RegexOptions.Singleline | RegexOptions.Compiled);
     static readonly string[] Seps = { "   |   ", "  -  ", " - ", ":  ", ": ", ", " };
@@ -48,7 +48,25 @@ public static class Lang
             if (en.Contains("{}")) forms.Add((en, to)); else _exact[en] = to;
         }
         foreach (var (en, to) in forms.OrderByDescending(f => f.En.Replace("{}", "").Length))
-            _forms.Add((new Regex("^" + string.Join("(.*?)", en.Split("{}").Select(Regex.Escape)) + "$", RegexOptions.Singleline | RegexOptions.Compiled), to));
+            _forms.Add((en.Split("{}"), to));
+    }
+
+    /// what stands at each {} of the form (its fixed parts) in this text, each as short as possible; null = the text is not of this form
+    /// (plain text search: hundreds of regular expressions made the Russian window slow to open)
+    internal static string[]? Fit(string[] parts, string s)
+    {
+        string first = parts[0], last = parts[^1];
+        if (s.Length < first.Length + last.Length || !s.StartsWith(first, StringComparison.Ordinal) || !s.EndsWith(last, StringComparison.Ordinal)) return null;
+        int at = first.Length, end = s.Length - last.Length;
+        var o = new string[parts.Length - 1];
+        for (int i = 1; i < parts.Length - 1; i++)
+        {
+            int k = s.IndexOf(parts[i], at, end - at, StringComparison.Ordinal);
+            if (k < 0) return null;
+            o[i - 1] = s[at..k]; at = k + parts[i].Length;
+        }
+        o[^1] = s[at..end];
+        return o;
     }
 
     public static string T(string? s)
@@ -65,12 +83,12 @@ public static class Lang
     static string? Find(string s, int depth)
     {
         if (_exact.TryGetValue(s, out var e)) return e;
-        foreach (var (rx, to) in _forms)
+        foreach (var (parts, to) in _forms)
         {
-            var m = rx.Match(s);
-            if (!m.Success) continue;
+            var got = Fit(parts, s);
+            if (got == null) continue;
             int k = 0;
-            return Regex.Replace(to, @"\{\}", _ => { var g = m.Groups[++k].Value; return depth < 3 ? Find(g, depth + 1) ?? g : g; });
+            return Regex.Replace(to, @"\{\}", _ => { var g = k < got.Length ? got[k++] : ""; return depth < 3 ? Find(g, depth + 1) ?? g : g; });
         }
         if (depth > 3) return null;
         var w = Ends.Match(s);                                 // icons and spaces around it
@@ -88,10 +106,12 @@ public static class Lang
         return null;
     }
 
+    static readonly System.Runtime.CompilerServices.ConditionalWeakTable<Control, object> _watched = new();
     /// every label, button and window under this one, also the ones added or changed later
     public static void Watch(Control c)
     {
-        if (!Ru) return;
+        if (!Ru || _watched.TryGetValue(c, out _)) return;      // once is enough: what is added to it later is seen by the line below
+        _watched.Add(c, c);
         if (c is Label or ButtonBase or Form or GroupBox)
         {
             void Fix() { string t = T(c.Text); if (t != c.Text) c.Text = t; }
@@ -99,7 +119,10 @@ public static class Lang
             Fix();
         }
         c.ControlAdded += (_, e) => { if (e.Control != null) Watch(e.Control); };
-        foreach (Control q in c.Controls) Watch(q);
+        // laid out once at the end, not again after every single text
+        if (c.Controls.Count == 0) return;
+        c.SuspendLayout();
+        try { foreach (Control q in c.Controls) Watch(q); } finally { c.ResumeLayout(true); }
     }
 
     public static void Nodes(TreeNodeCollection n) { if (Ru) foreach (TreeNode q in n) q.Text = T(q.Text); }

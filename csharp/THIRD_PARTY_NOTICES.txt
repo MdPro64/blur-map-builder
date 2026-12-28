@@ -4,7 +4,7 @@ Blur Map Builder includes work based on Blur Music Pack by Ov3r-MAG1STR4L
 - the race-music build (src/Bmb.Core/Music.cs) is a C# port of the pack's music build (sound bank, music controller, looping
   shuffle, graph hooks for the in-game plugin, effects modes of the final mix, banner titles, next-track sound);
 - assets/musicctl.lua is the pack's in-game Amax plugin (next-track key, "now playing" banner), shipped with the track list the build fills in, plus
-  two extra log lines and the number pad's 9 / 0 keys (marked "Blur Map Builder").
+  two extra log lines, the number pad's 9 / 0 keys and the music off / on key 8 (marked "Blur Map Builder").
 
 "Now playing" banner: idea by Gongas.
 Blur is a trademark of its owners; this project is not affiliated with Activision or Bizarre Creations.

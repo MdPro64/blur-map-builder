@@ -324,6 +324,37 @@ static class Decals
         foreach (var p in parts) for (int i = 0; i < p.Pos.Length; i++) { lo[i % 3] = Math.Min(lo[i % 3], p.Pos[i]); hi[i % 3] = Math.Max(hi[i % 3], p.Pos[i]); }
         double m1 = Math.Max(1e-9, Enumerable.Range(0, 3).Max(i => hi[i] - lo[i]) / size);          // one metre in the .glb's own unit
 
+        // one picture for the body AND the windows: the triangles that are evenly half-clear are windows, not badges: real glass
+        foreach (var m in g.Materials.Where(q => q.Decal && !GlbMat.BadgeName(q.Name)).ToList())
+        {
+            int mi = g.Materials.IndexOf(m); double seen = 0; int num = 0; var cut = new Dictionary<GlbPart, List<int>>();
+            foreach (var p in parts.Where(q => q.Mat == mi))
+            {
+                var ts = new List<int>();
+                for (int t = 0; t < p.Tri.Length / 3; t++)
+                {
+                    var a = Look(p, new[] { t }, m.Alpha!); int half = a.Count(v => v * m.A is > 8 and < 220);
+                    if (half < 0.8 * a.Count || a.Any(v => v * m.A > 240) || a.Max() - a.Min() > 70) continue;
+                    ts.Add(t);
+                }
+                if (ts.Count == 0) continue;
+                cut[p] = ts; seen += ts.Sum(t => AreaOf(p, t)); num += ts.Count;
+            }
+            if (seen < 0.05 * m1 * m1) continue;
+            int gi = g.Materials.Count;
+            g.Materials.Add(new GlbMat { Name = m.Name + " (glass)", Glass = true, Colour = new[] { 0.05, 0.06, 0.07 }, A = 0.4, Rough = 0.05, Metal = 0 });
+            var next = new List<GlbPart>();
+            foreach (var p in parts)
+            {
+                if (!cut.TryGetValue(p, out var ts)) { next.Add(p); continue; }
+                var isGlass = ts.ToHashSet(); var rest = Enumerable.Range(0, p.Tri.Length / 3).Where(t => !isGlass.Contains(t)).ToList();
+                if (rest.Count > 0) next.Add(Some(p, rest));
+                var w = Some(p, ts); w.Mat = gi; next.Add(w);
+            }
+            parts = next;
+            log?.Invoke($"   {m.Name}: {num} half-clear triangles are windows: see-through glass");
+        }
+
         // a material with a see-through layer that is solid nearly everywhere it is used (a car skin with a few clear dots) is no badge
         var solid = new HashSet<GlbMat>();
         foreach (var grp in parts.Where(p => MatOf(g, p) is { Decal: true }).GroupBy(p => MatOf(g, p)!))

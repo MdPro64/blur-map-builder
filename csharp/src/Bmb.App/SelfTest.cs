@@ -241,6 +241,12 @@ public sealed partial class MainForm
             Ok("music: the effects can be set to Partial", Music.EffectsMode(Music.Load()) == "partial");
             fx.First(r => (string)r.Tag! == "on").Checked = true; await Pump(100);
             Ok("music: the effects back to On", Music.EffectsMode(Music.Load()) == "on");
+            // the main menu's music: the choice is saved, then back to the game's own
+            var mb = (ComboBox)mt.GetField("_menu", flags)!.GetValue(mp)!;
+            mb.SelectedIndex = 1; await Pump(100);
+            Ok("music: the main menu can play the race songs", Music.MenuPick(Music.Load()) == Music.MenuRace);
+            mb.SelectedIndex = 0; await Pump(100);
+            Ok("music: the main menu back to the game's own music", Music.MenuPick(Music.Load()) == "");
             // normal Blur's song names: the tick is saved (nothing installed: only Build + install does that)
             var nn = (CheckBox)mt.GetField("_normalNames", flags)!.GetValue(mp)!;
             nn.Checked = true; await Pump(100);
@@ -629,6 +635,15 @@ public sealed partial class MainForm
         SetTool("measure"); G.SimClick(A.X, A.Y); G.SimMove(Bb.X, Bb.Y, MouseButtons.None); G.Refresh(); G.SimClick(Bb.X, Bb.Y); G.SimClick(C2.X, C2.Y);
         Ok("2D Measure text", Map2.MeasureText(Map2.Measure!).StartsWith("path"));
         Press(Keys.Back); Ok("2D Measure back", Map2.Measure!.Count == 2); Press(Keys.Enter); Ok("2D Measure finish", Map2.MeasureDone); Press(Keys.Escape); Ok("2D Measure clear", Map2.Measure == null);
+        // the safe area tool: a point beside the road, drag it, right click = gone
+        SetTool("area"); { string safe0 = Json.Dumps(D.Map, -1); int areaPts() => D.Map.Obj("safe_area")?.Arr("points")?.Count ?? 0; int had = areaPts();
+            double at = road.Length * 0.4, half = road.WAt(at) / 2; var o1 = road.At(at, half + 30); var o2 = road.At(at, half + 60); var p1 = Scr(o1.X, o1.Z); var p2 = Scr(o2.X, o2.Z);
+            G.SimClick(p1.X, p1.Y); Ok("2D Safe area: a click makes a point", areaPts() == had + 1 && Math.Abs(SafeArea.Points(road, D.Map)[^1].Off - 30) < 8);
+            G.SimDown(p1.X, p1.Y); G.SimMove(p2.X, p2.Y); G.SimUp(p2.X, p2.Y); Ok("2D Safe area: drag", areaPts() == had + 1 && Math.Abs(SafeArea.Points(road, D.Map)[^1].Off - 60) < 8);
+            Map2.AreaExtra(20); G.Refresh(); RefreshProps(); var wide = SafeArea.Widen(road, D.Map); int ai = road.IndexAt(at), far = road.IndexAt(road.Length * 0.8);
+            Ok("2D Safe area: wider at the point and along the road", wide[ai].Hi > half + 25 && wide[far].Lo < -road.WidthAt[far] / 2 - 5);
+            G.SimClick(p2.X, p2.Y, MouseButtons.Right); Ok("2D Safe area: right click deletes the point", areaPts() == had); Map2.AreaExtra(-20);
+            Undo(); Undo(); Undo(); Undo(); Undo(); Ok("2D Safe area: undo gives the map back", Json.Dumps(D.Map, -1) == safe0); }
         SetTool("select"); Map2.Sel = 2; Refresh2(); await Pump();
         TiltTests2D(Ok);
         double w0 = Road.NormPoint(D.Points[2], D.Map.Num("width", 60)).W; Map2.Adj("w", 5); Ok("2D width of a point", ((JObj)D.Points[2]!).Num("w") == w0 + 5); Undo();

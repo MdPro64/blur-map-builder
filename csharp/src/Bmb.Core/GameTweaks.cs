@@ -88,7 +88,7 @@ public static class GameTweaks
     // loadout through the same game function the players' mods use, in custom races with Mods on).
     // The player's shop rules: slot 1 = Front Runner (Drifter for the first two AI is ON HOLD 2026-11-17: the setup code
     // compares the AI number with 0 instead of 2, so no AI is a Drifter; the drift driving and drift-car swap stay unused); slot 2 = Splash Damage /
-    // Decoy Drop / Shielding Efficiency; slot 3 = Silent Running / Mastermine / ECM (picked per AI number from a fixed
+    // Decoy Drop / Shielding Efficiency; slot 3 = Silent Running / ECM (Mastermine is off for AI for now, 2026-12-28: many small mines at once lag the game; picked per AI number from a fixed
     // random table, so every PC in the race gives each AI the same mods).
     // The two Drifter AI also drift: the game's AI drive with extra grip forces and never slide, so their driving step gets
     // a handbrake tap into fast corners and less grip help while they turn (see the drift patch below).
@@ -105,9 +105,14 @@ public static class GameTweaks
             "51e82a93dcff59ff05009f250189d82b442418750ac705089f2501000000008b542414837a2801756e803d05e92301017565" +
             "ff05049f250183f8137605b81300000083ec0cc704240200000083f8007313c70424030000000fab1d089f2501e8dcb2ffff" +
             "0fb690c03bdf00895424040fb690d43bdf008954240889e283e9385152e85a7a63ff89c1e8137b63ff89c1e87c25dcff83c4" +
-            "0cc3cccccccccccccccc0b080c0c0c0b0b0c0c0c080c0c0c080c080b0b0c1515171517151017101715171717171710101015" +
+            "0cc3cccccccccccccccc0b080c0c0c0b0b0c0c0c080c0c0c080c080b0b0c1515101510151015101515101510151010101015" +
             "cccccccccccccccccccccccccccccccccccccccccccccccc"),
             new[] { H(
+            "51e82a93dcff59ff05009f250189d82b442418750ac705089f2501000000008b542414837a2801756e803d05e92301017565" +
+            "ff05049f250183f8137605b81300000083ec0cc704240200000083f8007313c70424030000000fab1d089f2501e8dcb2ffff" +
+            "0fb690c03bdf00895424040fb690d43bdf008954240889e283e9385152e85a7a63ff89c1e8137b63ff89c1e87c25dcff83c4" +
+            "0cc3cccccccccccccccc0b080c0c0c0b0b0c0c0c080c0c0c080c080b0b0c1515171517151017101715171717171710101015" +
+            "cccccccccccccccccccccccccccccccccccccccccccccccc"), H(
             "51e82a93dcff59ff05009f250189d82b442418750ac705089f2501000000008b542414837a2801756e803d05e92301017565" +
             "ff05049f250183f8137605b81300000083ec0cc704240200000083f8027313c70424030000000fab1d089f2501e8dcb2ffff" +
             "0fb690c03bdf00895424040fb690d43bdf008954240889e283e9385152e85a7a63ff89c1e8137b63ff89c1e87c25dcff83c4" +

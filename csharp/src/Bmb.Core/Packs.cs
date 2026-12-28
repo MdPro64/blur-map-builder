@@ -130,6 +130,36 @@ public static class Packs
         return car;
     }
 
+    // ---- a look inside (nothing is written): the drop window ----
+    public static JObj PeekCar(string path)
+    {
+        var car = JsonOf(Open(path, CarExt), "car.json", "car");
+        if (!car.Truthy("base") || car["class"] == null) throw new ImportProblem("the car in this file has no body car / class");
+        return car;
+    }
+    static bool SlotOk(string pic) => pic.Length is > 0 and <= 120 && !pic.Contains('/') && !pic.Contains('\\') && !pic.Contains("..") && pic.IndexOfAny(Path.GetInvalidFileNameChars()) < 0;
+    /// (car, its pictures, how many of them the player has already)
+    public static (string Car, int Pictures, int Mine) PeekSkins(string path)
+    {
+        var f = Open(path, SkinExt);
+        var info = JsonOf(f, "skins.json", "skin");
+        string car = info.Str("car") ?? throw new ImportProblem("no car named in this file");
+        if (!Skins.Cars().Any(c => c.Car == car)) throw new ImportProblem($"{car} is not a car whose skin can be changed in this game");
+        var pics = (info.Obj("pictures") ?? new JObj()).Keys.Where(p => SlotOk(p) && f.ContainsKey("pictures/" + Plain(p) + ".png")).ToList();
+        if (pics.Count == 0) throw new ImportProblem("no skin pictures inside");
+        return (car, pics.Count, pics.Count(p => File.Exists(Skins.SkinFile(car, p))));
+    }
+    /// (the power-ups in it, how many of them have a picture of the player's own already)
+    public static (List<string> Names, int Mine) PeekIcons(string path)
+    {
+        var f = Open(path, IconExt);
+        var icons = JsonOf(f, "icons.json", "power-up icons");
+        var got = PowerupIcons.Kinds.Where(k => icons.Obj(k.Key)?.Str("file") is { } n && PowerupIcons.FileNames(k.Key).Contains(n) && f.ContainsKey("icons/" + n)).ToList();
+        if (got.Count == 0) throw new ImportProblem("no power-up pictures inside");
+        return (got.Select(k => k.Name).ToList(), got.Count(k => HasIcon(k.Key)));
+    }
+    static bool HasIcon(string key) => PowerupIcons.FileNames(key).Any(n => File.Exists(Path.Combine(PowerupIcons.OwnFolder, n)));
+
     // ---- skins ------------------------------------------------------------------------------------------------------
 
     /// every skin of one game car (its pictures + which are on) into one .blurskin. Returns the number of pictures
@@ -151,7 +181,7 @@ public static class Packs
     }
 
     /// a .blurskin put into the player's skins (a picture of the same name is replaced). Returns (car, pictures)
-    public static (string Car, int Pictures) ImportSkins(string path)
+    public static (string Car, int Pictures) ImportSkins(string path, bool keepMine = false)
     {
         var f = Open(path, ".blurskin");
         var info = JsonOf(f, "skins.json", "skin");
@@ -163,6 +193,7 @@ public static class Packs
             // the name is the game's picture slot: kept as it is, but never a path
             if (pic.Length == 0 || pic.Length > 120 || pic.Contains('/') || pic.Contains('\\') || pic.Contains("..") || pic.IndexOfAny(Path.GetInvalidFileNameChars()) >= 0) continue;
             if (!f.TryGetValue("pictures/" + Plain(pic) + ".png", out var data)) continue;
+            if (keepMine && File.Exists(Skins.SkinFile(car, pic))) continue;
             string tmp = Path.Combine(Path.GetTempPath(), "bmb_skin_" + Guid.NewGuid().ToString("N") + ".png");
             try { File.WriteAllBytes(tmp, data); Skins.Set(car, pic, tmp); } finally { try { File.Delete(tmp); } catch (IOException) { } }
             Skins.Turn(car, pic, v is JObj j && j.Truthy("on"));
@@ -201,16 +232,17 @@ public static class Packs
 
     /// a .blurpowerups read: each power-up in it gets that picture (its other picture, if any, goes); the power-ups not in
     /// the file keep theirs. Only real pictures of the known power-ups are taken. Returns the names of the power-ups set
-    public static List<string> ImportIcons(string path)
+    public static List<string> ImportIcons(string path, bool keepMine = false)
     {
         var f = Open(path, IconExt);
         var icons = JsonOf(f, "icons.json", "power-up icons");
-        var done = new List<string>();
+        var done = new List<string>(); int kept = 0;
         string dir = PowerupIcons.OwnFolder;
         Directory.CreateDirectory(dir);
         foreach (var (key, nice) in PowerupIcons.Kinds)
         {
             if (icons.Obj(key) is not { } it) continue;
+            if (keepMine && HasIcon(key)) { kept++; continue; }
             string? name = it.Str("file");
             if (name == null || !PowerupIcons.FileNames(key).Contains(name)) continue;
             if (!f.TryGetValue("icons/" + name, out var data)) continue;
@@ -222,7 +254,7 @@ public static class Packs
             PowerupIcons.SetWarning(key, warn is { Length: > 0 and < 200 } ? warn : null);
             done.Add(nice);
         }
-        if (done.Count == 0) throw new ImportProblem("no power-up pictures inside");
+        if (done.Count == 0 && kept == 0) throw new ImportProblem("no power-up pictures inside");
         return done;
     }
 }

@@ -30,7 +30,7 @@ public sealed partial class MapView
     {
         ["select"] = ("Select", "S"), ["move"] = ("Move", "M"), ["add"] = ("Add point", "A"), ["insert"] = ("Insert", "I"), ["row"] = ("Power-up row", "R"), ["single"] = ("Single power-up", "P"),
         ["erase"] = ("Erase", "E"), ["branch"] = ("Branch", "B"), ["split"] = ("Lane split", "L"), ["measure"] = ("Measure", "D"),
-        ["wall"] = ("Wall", "W"),
+        ["wall"] = ("Wall", "W"), ["area"] = ("Safe area", "O"),
     };
     static readonly Dictionary<string, Rgba> TypeCol = new()
     {
@@ -101,6 +101,7 @@ public sealed partial class MapView
         if (Mode == "land") LandDraw(net);
         int bi = 0;
         foreach (var (_, br) in hasNet ? net.Branches : new()) RoadBand(t, br, bi++ == SelBranch ? BranchSel : BranchCol, 2);
+        AreaDraw(t, r, net);
         RoadBand(t, r, null, 3);
         // the solid walls
         foreach (var rr in net.Drivable())
@@ -237,6 +238,7 @@ public sealed partial class MapView
         }
         if (Mode == "land") LandRing();
         MeasureDraw(labels);
+        AreaEdges();
         WallDraftDraw();
         if (V1 && (Mode is "2d" or "surface" or "ai")) _top.Rect(0, G.Height - 28, G.Width, G.Height, new Rgba(0.03f, 0.07f, 0.12f, 0.86f));      // "test v1": a hint strip along the bottom
         Flush();
@@ -678,6 +680,7 @@ public sealed partial class MapView
             if (Mode == "land") { LandAt(e, true); return; }
             if (Tool == "measure" && Measure != null) { Measure = null; Tell("Measure cleared (right click)"); G.Invalidate(); return; }
             if (Tool == "wall" && WallDraft != null) { WallFinish(); return; }
+            if (Tool == "area" && HitArea(e.X, e.Y) is int ar and >= 0) { SelArea = ar; AreaDelete(); return; }
             PanStart(e); return;
         }
         if (e.Button != MouseButtons.Left) return;
@@ -694,6 +697,7 @@ public sealed partial class MapView
         if (Tool is "branch" or "split") { NetClick(Tool, x, z); return; }
         if (Tool == "measure") { var w = ToWorld(e.X, e.Y); MeasureClick(w.X, w.Z); return; }
         if (Tool == "wall") { WallClick(x, z); return; }
+        if (Tool == "area") { AreaClick(e); return; }
         int k = HitPoint(e.X, e.Y);
         int pk = k < 0 ? HitPickup(e.X, e.Y) : -1;
         string? line = k < 0 && pk < 0 && Tool is "select" or "move" && k < 0 && pk < 0 ? HitLine(e.X, e.Y) : null;
@@ -752,6 +756,7 @@ public sealed partial class MapView
             case "erase":
                 if (k >= 0) { Sel = k; SelPick = -1; DeleteSelected(); }
                 else if (pk >= 0) { Sel = -1; SelPick = pk; DeleteSelected(); }
+                else if (HitArea(e.X, e.Y) is int ea and >= 0) { SelArea = ea; AreaDelete(); }
                 else if (HitWall(e.X, e.Y) is int wi and >= 0) { D.Snapshot(); D.Map.Arr("walls")!.RemoveAt(wi); if (D.Map.Arr("walls")!.Count == 0) D.Map.Remove("walls"); Tell("Wall deleted"); Commit(); }
                 break;
         }
@@ -1092,6 +1097,7 @@ public sealed partial class MapView
             var (x, z) = WorldXY(e);
             if (kind.StartsWith("net:")) { NetDrag(kind[4..], i, j, x, z); Light(); return; }
             if (kind is "start" or "finish") { var r = D.Road(); if (r != null) { var q = ToWorld(e.X, e.Y); SetLine(kind, r.Project(q.X, q.Z).S); Light(); } return; }
+            if (kind == "area") { AreaDrag(e, i); return; }
             if (kind == "point")
             {
                 var p = (JObj)D.PointsAsObjects()[i]!;
@@ -1247,6 +1253,7 @@ public sealed partial class MapView
     {
         if (Tool == "measure" && MeasureBack()) return;
         if (Tool == "wall" && WallBack()) return;
+        if (Tool == "area" && AreaDelete()) return;
         var pts = D.Points;
         if (Sel < 0 && SelPick < 0 && NetDelete()) return;
         if (Sel >= 0)
@@ -1262,7 +1269,7 @@ public sealed partial class MapView
         if (_draft != null) { _draft = null; Tell("Cancelled"); G.Invalidate(); return; }
         if (WallDraft != null) { WallDraft = null; Tell("Wall cancelled"); G.Invalidate(); return; }
         if (Measure != null) { Measure = null; Tell("Measure cleared"); G.Invalidate(); return; }
-        Sel = SelPick = -1; NetClearSel(); Selected?.Invoke(); G.Invalidate();
+        Sel = SelPick = SelArea = -1; NetClearSel(); Selected?.Invoke(); G.Invalidate();
     }
 
     public void ToolChanged()
@@ -1270,6 +1277,8 @@ public sealed partial class MapView
         _draft = null;
         if (Tool != "wall" && WallDraft != null) WallFinish();
         if (Tool != "measure") Measure = null;
+        if (Tool != "area") SelArea = -1;
+        Selected?.Invoke();
     }
 
     JObj? PointObj() => Sel < 0 || Sel >= D.Points.Count ? null : (JObj)D.PointsAsObjects()[Sel]!;
@@ -1393,6 +1402,7 @@ public sealed partial class MapView
         FlipTilts();
         foreach (var p in pts.OfType<JObj>()) p["z"] = 2 * cz - p.Num("z");
         foreach (var it in D.Map.Objs("pickups")) it["z"] = 2 * cz - it.Num("z");
+        foreach (var a in D.Map.Obj("safe_area")?.Objs("points") ?? Enumerable.Empty<JObj>()) a["z"] = 2 * cz - a.Num("z");
         foreach (var o in D.Map.Objs("objects")) { o["z"] = 2 * cz - o.Num("z"); o["turn"] = Math.PI - o.Num("turn"); }
         Commit();
         Tell("Mirrored");
@@ -1434,5 +1444,5 @@ public sealed partial class MapView
         Commit();
     }
 
-    public void ResetSelection() { Sel = SelPick = -1; NetClearSel(); _draft = null; }
+    public void ResetSelection() { Sel = SelPick = SelArea = -1; NetClearSel(); _draft = null; }
 }
